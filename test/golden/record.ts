@@ -18,7 +18,8 @@
  */
 import './support/env';
 import { promises as fs } from 'fs';
-import { computeStaticGoldens, computeTzGoldens, TZ_GOLDEN_NAMES } from './goldens';
+import * as path from 'path';
+import { computeStaticGoldens, computeTzGoldens, TZ_GOLDEN_NAMES, WIRE_FIXTURE_PATH, wireBatchesOf } from './goldens';
 import type { GoldenSet } from './goldens';
 import { canon, EXPECTED_DIR, expectedPath, goldenText } from './support/canon';
 import { GOLDEN_TZS } from './support/time';
@@ -52,6 +53,11 @@ async function main(): Promise<void> {
       for (const tz of GOLDEN_TZS) await write(name, tz, perTz.get(tz)![name]);
     }
   }
+  // The recorded wire batches, for the Python server's contract test (src/server/tests/test_golden_wire.py).
+  await fs.mkdir(path.dirname(WIRE_FIXTURE_PATH), { recursive: true });
+  const utc = perTz.get('UTC')!;
+  await fs.writeFile(WIRE_FIXTURE_PATH, goldenText(wireBatchesOf(utc['stream-events'], utc['stream-envelope'])));
+  console.log(`  wire fixture ${path.relative(process.cwd(), WIRE_FIXTURE_PATH)}`);
   const statics = await computeStaticGoldens();
   for (const [name, value] of Object.entries(statics)) await write(name, undefined, value);
   console.log(`recorded ${files} files (${entries} top-level entries) in ${EXPECTED_DIR}`);

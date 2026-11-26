@@ -15,6 +15,7 @@
  *   alerts       built-in alerts, alert rules and restriction states over a scripted series
  * Zone-independent: `layout`, `pricing` (see computeStaticGoldens).
  */
+import * as path from 'path';
 import {
   alertSequence,
   compact,
@@ -40,6 +41,22 @@ import type { FilterSpec } from './scenarios';
 import type { GoldenTz } from './support/time';
 
 export type GoldenSet = Record<string, unknown>;
+
+/** The committed copy of the recorded wire batches (UTC) that the Python server's contract test consumes. */
+export const WIRE_FIXTURE_PATH = path.join(__dirname, '..', '..', 'src', 'server', 'tests', 'fixtures', 'golden_wire_batches.json');
+
+/**
+ * The wire batches of the `stream-events` / `stream-envelope` recordings as the server receives them:
+ * each envelope (without the recorder's `eventCount`) with its events.
+ */
+export function wireBatchesOf(streamEvents: unknown, streamEnvelope: unknown): unknown[] {
+  const events = streamEvents as unknown[][];
+  const envelopes = streamEnvelope as Array<Record<string, unknown>>;
+  return envelopes.map(({ eventCount, ...envelope }, i) => {
+    if (events[i]!.length !== eventCount) throw new Error(`batch ${i}: the envelope says ${String(eventCount)} events, the recording has ${events[i]!.length}`);
+    return { ...envelope, events: events[i] };
+  });
+}
 
 export const TZ_GOLDEN_NAMES = ['events', 'snapshots', 'usage', 'export', 'stream-events', 'stream-envelope', 'compaction', 'branches', 'alerts'] as const;
 export const STATIC_GOLDEN_NAMES = ['layout', 'pricing'] as const;

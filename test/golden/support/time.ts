@@ -3,7 +3,7 @@
  * the clock, and turn "local wall clock in zone X" into an epoch instant.
  *
  * Nothing in here knows about Mallard; it only manipulates `process.env.TZ`
- * and `Date`, so the later (non-DuckDB) harness implementations can reuse it.
+ * and `Date`, so any harness implementation can reuse it.
  */
 
 /** The six zones every golden is recorded in: no DST, US DST, half-hour offset, 30-minute DST, +13 DST, +13:45 DST. */

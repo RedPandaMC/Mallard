@@ -186,7 +186,7 @@ function claudeFiles(): { pass1: Map<string, string>; pass2: Map<string, string>
   const noUuid = asst({ session: S_A1, ts: '2026-01-21T09:30:00.000Z', model: HAIKU45, uuid: 'x', cwd: A, usage: usage(60, 20) });
   delete noUuid['uuid'];
   push(f1, P_A1, J(noUuid));
-  // A garbage line mid-file: DuckDB's ignore_errors drops it.
+  // A garbage line mid-file: the tailer skips it (bad JSON is counted, never thrown).
   push(f1, P_A1, 'this is not json {{{');
   push(f1, P_A1, J({ type: 'summary', summary: 'A short session', leafUuid: nextUuid() }));
   // Message whose later lines only arrive in the NEXT ingest pass (partial-usage gap).
@@ -411,7 +411,7 @@ function copilotMap(): string {
   return `${rows.map(J).join('\n')}\n`;
 }
 
-/** One OTLP-array line and one attribute-map line: DuckDB types `attributes` as JSON and nothing maps. */
+/** One OTLP-array line and one attribute-map line in one file: both shapes map (DuckDB typed `attributes` as JSON and mapped neither, B3). */
 function copilotMixed(): string {
   return `${[
     { name: 'chat', spanId: 'mix-001', timestamp: '2026-03-04T10:00:00.000Z', attributes: [{ key: 'gen_ai.request.model', value: { stringValue: 'gpt-4o' } }, { key: 'gen_ai.usage.input_tokens', value: { intValue: '10' } }] },

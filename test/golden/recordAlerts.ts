@@ -3,8 +3,8 @@
  *
  *     npx tsx test/golden/recordAlerts.ts
  *
- * `record.ts` rewrites every golden and needs DuckDB's sqlite extension; the
- * alert sequence needs neither (it drives AlertService, UsageService over a
+ * `record.ts` rewrites every golden; the
+ * alert sequence is independent of the store (it drives AlertService, UsageService over a
  * stub reader and RestrictionEngine), so this uses the same helpers (`canon`,
  * `goldenText`, the per-zone file naming) and touches nothing else.
  */

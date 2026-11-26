@@ -1,6 +1,6 @@
 /**
  * Confines every `os.tmpdir()` the unit suite uses to one directory that is
- * deleted when the run ends. Many tests open a real DuckDB store in a
+ * deleted when the run ends. Many tests open a real SQLite store in a
  * `mkdtemp` dir; without this each run leaked a hundred or more of them into
  * the shared temp dir (tens of GB across repeated runs).
  * Loaded first so module-level `os.tmpdir()` calls see it too.

@@ -65,7 +65,7 @@ for (const tz of GOLDEN_TZS) {
       recorded = (await loadExpected('alerts', tz)) as RecordedStep[];
     });
 
-    it('is what the harness records today (this runs without the DuckDB sqlite extension that the full pipeline test needs)', async function () {
+    it('is what the harness records today (this runs without ingesting the fixtures, which the full pipeline test does)', async function () {
       this.timeout(30_000);
       const diff = diffGolden(await alertSequence({ tz }), recorded);
       assert.equal(diff, null, `alerts (${tz}) no longer matches the recording:\n${diff ?? ''}`);
