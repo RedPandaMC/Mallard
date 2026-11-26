@@ -6,7 +6,7 @@ import { diffGolden } from '../../golden/support/diff';
 import { GOLDEN_TZS } from '../../golden/support/time';
 
 /**
- * Characterisation tests: today's implementation (DuckDB store, connectors,
+ * Characterisation tests: the node:sqlite stack (tailer connectors, store,
  * UsageService, RestrictionEngine, wire format, layout migration) must keep
  * reproducing the outputs recorded in test/golden/expected/ — in every one of
  * the six golden zones. To re-record after an INTENDED behaviour change:
@@ -26,14 +26,8 @@ for (const tz of GOLDEN_TZS) {
     this.timeout(120_000);
     let computed: GoldenSet;
 
-    before(async function () {
-      const result = await computeTzGoldens(tz);
-      if (!result.sqliteAvailable) {
-        // The Copilot span DB is read through DuckDB's sqlite extension, which is downloaded on first use.
-        console.warn("      (skipped: DuckDB's sqlite extension is unavailable, so the span-DB fixture cannot be ingested)");
-        this.skip();
-      }
-      computed = result.goldens;
+    before(async () => {
+      computed = await computeTzGoldens(tz);
     });
 
     for (const name of TZ_GOLDEN_NAMES) {

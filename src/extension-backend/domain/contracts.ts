@@ -151,6 +151,8 @@ export interface IUsageStore extends IEventStore {
   exportRows(chunkRows?: number): AsyncIterable<RawEvent[]>;
   /** Number of stored rows (raw and rolled). */
   countEvents(): Promise<number>;
+  /** Oldest and newest `ts` of any stored row (raw or rolled), or null for an empty store: the extent of "all of history". */
+  timeBounds(): Promise<{ minTs: number; maxTs: number } | null>;
   getMeta(key: string): Promise<string | null>;
   setMeta(key: string, value: string): Promise<void>;
   getIngestState(file: string): Promise<IngestState | null>;

@@ -5,7 +5,7 @@ import { buildSnapshotSource } from '../../../src/extension-backend/domain/snaps
 import type { SnapshotSourceData } from '../../../src/extension-backend/domain/snapshotSource';
 import type { RecordFilter } from '../../../src/extension-backend/store/EventRepository';
 import { nextBucketStart, startOf } from '../../../src/extension-backend/util/time';
-import { FROZEN, loadExpectedSync, loadGoldenEvents } from '../../golden/frozen';
+import { FROZEN, loadExpectedSync, loadGoldenStored } from '../../golden/frozen';
 import { groupsFor, matchesRecordFilter, rollUpEvents } from '../../golden/groupEvents';
 import type { NormalizedEvent } from '../../golden/pipeline';
 import { GOLDEN_TZS, withTzSync } from '../../golden/support/time';
@@ -83,12 +83,10 @@ function eventCounts(raw: RawEvent[], recorded: NormalizedEvent[], filter: Recor
   };
 }
 
-const COUNT_PATHS = /(\.eventCount|\.count|\.estimatedEventCount)$/;
-
 for (const tz of GOLDEN_TZS) {
   describe(`golden parity — compaction.${tz}`, () => {
     const golden = loadExpectedSync('compaction', tz) as CompactionGolden;
-    const { raw, recorded } = loadGoldenEvents(tz);
+    const { raw, recorded } = loadGoldenStored(tz);
     const at = Date.parse(golden.at);
     const rollup = withTzSync(tz, () => rollUpEvents(raw, at, golden.retentionDays));
 
@@ -104,8 +102,9 @@ for (const tz of GOLDEN_TZS) {
         assert.equal(row.attribution, want.attribution, row.id);
         assert.equal(row.branch, null);
         assert.equal(row.language, null);
-        assert.equal(row.promptTokens ?? 0, want.promptTokens, `${row.id} prompt tokens`);
-        assert.equal(row.completionTokens ?? 0, want.completionTokens, `${row.id} completion tokens`);
+        // The store keeps NULL for a day with no reported tokens (the DuckDB rollup stored 0).
+        assert.equal(row.promptTokens, want.promptTokens, `${row.id} prompt tokens`);
+        assert.equal(row.completionTokens, want.completionTokens, `${row.id} completion tokens`);
       }
       assert.ok(rollup.rolled.some((r) => r.requests > 1), 'the fixtures roll several requests into one row');
     });
@@ -143,11 +142,12 @@ for (const tz of GOLDEN_TZS) {
         const filter = rec.read.recordFilter ?? {};
         const actual = withTzSync(tz, () => buildSnapshotSource(groupsFor(rollup.rows, filter), at, FROZEN));
 
-        // Everything but the counts: credits, cost, tokens, categories, hourly (D5 quirk included), weekday, dims, ranked lists.
-        const diffs = diffClose(actual, rec.data, '$', (p) => COUNT_PATHS.test(p));
+        // Everything, counts included (D6 is applied: the recording counts requests now): credits, cost,
+        // tokens, categories, hourly (D5 quirk included), weekday, dims, ranked lists.
+        const diffs = diffClose(actual, rec.data, '$', () => false);
         assert.deepEqual(diffs, [], `${rec.label}\n${diffs.join('\n')}`);
 
-        // D6: counts are the number of events, where the recording counted stored rows.
+        // D6: counts are the number of events (computed from the events, not from the rows).
         const want = withTzSync(tz, () => eventCounts(raw, recorded, filter, at));
         assert.equal(actual.totals.all.eventCount, want.all);
         assert.equal(actual.totals.mtd.eventCount, want.mtd);
@@ -156,9 +156,9 @@ for (const tz of GOLDEN_TZS) {
         assert.deepEqual(new Map(actual.daily.map((d) => [d.dayStart, d.eventCount])), want.daily);
         assert.deepEqual(new Map(actual.sankey.map((s) => [`${s.model}\0${s.surface}`, s.count])), want.sankey);
         if (n === 0) {
-          // The unfiltered read is where compaction hides requests: 147 stored rows stood for 162 requests.
-          assert.equal(rec.data.totals.all.eventCount, golden.rowCount);
-          assert.equal(actual.totals.all.eventCount, recorded.length);
+          // The unfiltered read is where compaction used to hide requests: 149 stored rows stand for 166 requests.
+          assert.ok(golden.rowCount < recorded.length);
+          assert.equal(rec.data.totals.all.eventCount, recorded.length);
         }
       });
     }

@@ -4,7 +4,7 @@ import { priceUsage } from '../../../src/extension-backend/domain/pricing';
 import { buildSnapshotSource } from '../../../src/extension-backend/domain/snapshotSource';
 import type { SnapshotSourceData } from '../../../src/extension-backend/domain/snapshotSource';
 import type { RecordFilter } from '../../../src/extension-backend/store/EventRepository';
-import { FROZEN, FROZEN_MANIFEST as MANIFEST, FROZEN_TOKEN_PRICES as TOKEN_PRICES, loadExpectedSync, loadGoldenEvents } from '../../golden/frozen';
+import { FROZEN, FROZEN_MANIFEST as MANIFEST, FROZEN_TOKEN_PRICES as TOKEN_PRICES, loadExpectedSync, loadGoldenEvents, loadGoldenStored } from '../../golden/frozen';
 import { groupsFor } from '../../golden/groupEvents';
 import type { NormalizedEvent } from '../../golden/pipeline';
 import { canon } from '../../golden/support/canon';
@@ -35,7 +35,7 @@ describe('golden parity — priceUsage reproduces the recorded event prices (D1,
   const { recorded, raw } = loadGoldenEvents('UTC');
 
   it('has the fixture events, with cache/thinking tokens present on the mapped events (D2)', () => {
-    assert.equal(recorded.length, 162);
+    assert.equal(recorded.length, 166);
     assert.ok(recorded.some((e) => e.cacheReadTokens !== null && e.cacheReadTokens > 0));
     assert.ok(recorded.some((e) => e.cacheCreationTokens !== null && e.cacheCreationTokens > 0));
     assert.ok(recorded.some((e) => e.thinkingTokens !== null && e.thinkingTokens > 0));
@@ -99,7 +99,7 @@ function near(actual: number, expected: number): void {
 
 describe('golden parity — credits per branch (the branch-cap alert input)', () => {
   it('summing the priced credits of the events of each branch reproduces branches.json', () => {
-    const { raw } = loadGoldenEvents('UTC');
+    const { raw } = loadGoldenStored('UTC');
     const recorded = loadExpectedSync('branches', 'UTC') as Record<string, number>;
     assert.ok(Object.keys(recorded).length >= 4);
     for (const [branch, credits] of Object.entries(recorded)) {
@@ -111,7 +111,7 @@ describe('golden parity — credits per branch (the branch-cap alert input)', ()
 
 for (const tz of GOLDEN_TZS) {
   describe(`golden parity — buildSnapshotSource vs snapshots.${tz}`, () => {
-    const { raw } = loadGoldenEvents(tz);
+    const { raw } = loadGoldenStored(tz);
     const records = loadExpectedSync('snapshots', tz) as SnapshotRecord[];
 
     it('covers the whole recorded matrix (19 filters at main, 4 at each of 4 edge nows)', () => {

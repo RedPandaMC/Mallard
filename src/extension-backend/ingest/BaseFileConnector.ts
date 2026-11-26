@@ -30,6 +30,8 @@ export const LIVE_WINDOW_MS = 5 * 60_000;
 /** What a connector needs from the store: insert rows, remember how far each file was read. */
 export interface IngestSink {
   insert(events: RawEvent[]): Promise<{ fresh: RawEvent[] }>;
+  /** Called when a pass ends: whatever the sink held back (new rows to announce) goes out now. */
+  flush?(): void;
   listIngestState(): Promise<IngestState[]>;
   setIngestState(state: IngestState): Promise<void>;
 }
@@ -173,6 +175,7 @@ export abstract class BaseFileConnector implements LogConnector {
       failed = true;
       this.logger.warn(this.id, 'ingest error', err);
     }
+    this.sink.flush?.();
     this.status = failed ? 'error' : this.eventsSeenEver ? 'ok' : 'empty';
   }
 

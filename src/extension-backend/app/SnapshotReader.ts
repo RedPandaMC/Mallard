@@ -20,21 +20,15 @@ import { resolveMultiplier } from '../domain/pricing';
 import { buildSnapshotSource } from '../domain/snapshotSource';
 import type { SnapshotSourceData } from '../domain/snapshotSource';
 import type { RecordFilter } from '../store/EventRepository';
-import { DAY_MS, startOf } from '../util/time';
-
-/**
- * Lower bound of an unfiltered ("all history") read. Copilot's technical
- * preview is from 2021, Claude Code's logs from 2025: nothing real is older.
- * A bound is needed because the store reads in 7-day windows.
- */
-export const HISTORY_FLOOR_MS = Date.UTC(2021, 0, 1);
+import { startOf } from '../util/time';
 
 /** What `UsageService` reads: the snapshot for a resolved filter, and the branch-cap alert's input. */
 export interface ISnapshotReader {
   /**
-   * `filter` is the resolved dashboard filter. An empty one means all history; a
-   * filter with a range reads that range (the 365-day default of a filtered read
-   * without one is the caller's job: it is part of the filter).
+   * `filter` is the resolved dashboard filter. An empty one means all history,
+   * whatever `now` is; a filter with a range reads that range (the 365-day
+   * default of a filtered read without one is the caller's job: it is part of
+   * the filter).
    */
   read(filter: RecordFilter, now: number): Promise<SnapshotSourceData>;
   /** Credits of every request on `branch`: requests per model times the model's multiplier. */
@@ -43,6 +37,7 @@ export interface ISnapshotReader {
 
 export interface SnapshotReaderStore {
   aggregateRange: IUsageStore['aggregateRange'];
+  timeBounds: IUsageStore['timeBounds'];
   requestsByModelForBranch: IUsageStore['requestsByModelForBranch'];
   dataVersion: IUsageStore['dataVersion'];
 }
@@ -78,10 +73,15 @@ export class SnapshotReader implements ISnapshotReader {
     const key = `${this.store.dataVersion()}|${startOf(now, 'day')}|${pricing.version}|${filterKey(filter)}`;
     if (this.memo?.key === key) return this.memo.data;
 
-    const range = { fromMs: filter.range?.start ?? HISTORY_FLOOR_MS, toMs: filter.range?.end ?? now + DAY_MS };
-    const groups = await this.store.aggregateRange(filter, range);
+    // The read covers the filter's range, or all of history, clipped to what the store holds (the
+    // store reads in 7-day windows, so an open or huge range must not become thousands of them).
+    const bounds = await this.store.timeBounds();
+    const range = bounds === null
+      ? undefined
+      : { fromMs: Math.max(bounds.minTs, filter.range?.start ?? -Infinity), toMs: Math.min(bounds.maxTs + 1, filter.range?.end ?? Infinity) };
+    const groups = range ? await this.store.aggregateRange(filter, range) : [];
     // `dims` ignore every filter but the range, so the dropdowns keep offering what the others hide.
-    const dimGroups = hasNonRangeClauses(filter)
+    const dimGroups = range && hasNonRangeClauses(filter)
       ? await this.store.aggregateRange(filter.range ? { range: filter.range } : {}, range)
       : undefined;
     const data = buildSnapshotSource({ groups, ...(dimGroups ? { dimGroups } : {}) }, now, pricing);

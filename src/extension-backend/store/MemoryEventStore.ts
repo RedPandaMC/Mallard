@@ -104,6 +104,16 @@ export class MemoryEventStore implements IUsageStore {
     return Promise.resolve(this.events.size);
   }
 
+  timeBounds(): Promise<{ minTs: number; maxTs: number } | null> {
+    let minTs = Infinity;
+    let maxTs = -Infinity;
+    for (const e of this.events.values()) {
+      if (e.ts < minTs) minTs = e.ts;
+      if (e.ts > maxTs) maxTs = e.ts;
+    }
+    return Promise.resolve(this.events.size === 0 ? null : { minTs, maxTs });
+  }
+
   getMeta(key: string): Promise<string | null> {
     return Promise.resolve(this.meta.get(key) ?? null);
   }

@@ -1,14 +1,13 @@
 /**
  * Characterisation harness ("goldens") for Mallard's data pipeline.
  *
- * Every function here drives TODAY's implementation (DuckDB `EventStore`,
- * connectors over `read_ndjson`/sqlite scanner, `UsageService`,
- * `RestrictionEngine`, `buildStreamBatch`, `domain/layout`) and returns plain,
- * store-agnostic data. The signatures deliberately do NOT mention DuckDB: the
- * node:sqlite stack (and the flat-alert / gridstack streams) re-implement the
- * same functions against their own code and are checked against the committed
- * recordings in test/golden/expected/ (see record.ts), except for the written
- * list of intended differences (INTENDED_DIFFERENCES.md).
+ * Every function here drives the REAL stack (the tailer-based connectors, the
+ * `node:sqlite` event store, `SnapshotReader` + `UsageService`, `priceUsage`,
+ * `RestrictionEngine`, `buildStreamBatch`, `domain/layout`) over the synthetic
+ * fixtures and returns plain, store-agnostic data. The recordings in
+ * test/golden/expected/ were made by the DuckDB stack before the cutover; the
+ * stack that exists now reproduces them EXCEPT the differences written down in
+ * INTENDED_DIFFERENCES.md (the recorded files changed only for those).
  *
  *   ingestFixtures({tz, now})    -> mapped events (+ what the store persisted)
  *   snapshot(filter, {tz, now})  -> SnapshotSourceData for a dashboard filter
@@ -17,27 +16,31 @@
  *   alertSequence({tz})          -> built-in and flat alert rules and restriction states over time
  *   layoutVectors()              -> layout migration inputs -> outputs
  *
- * Determinism: the zone is pinned with `withTz` (same technique as
- * test/unit/store/ndjsonIngest.test.ts), `Date.now()` is frozen around every
- * call that reads the clock, and file-path hashes inside ids are replaced by
- * stable labels (ids embed `fileKeyOf(absolute path)`, which differs per run).
+ * Determinism: the zone is pinned with `withTz`, `Date.now()` is frozen around
+ * every call that reads the clock, and file-path hashes inside ids are replaced
+ * by stable labels (ids embed `fileKeyOf(absolute path)`, which differs per run).
+ * Rows are stored unpriced; prices are applied here with the frozen inputs
+ * under fixtures/pricing/ (what the recordings were made with).
  */
 import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscodeApi from 'vscode';
-import { DuckDBInstance } from '@duckdb/node-api';
 import { ClaudeCodeConnector } from '../../src/extension-backend/ingest/ClaudeCodeConnector';
 import { CopilotConnector } from '../../src/extension-backend/ingest/CopilotConnector';
 import { NoopFsWatcher } from '../../src/extension-backend/ingest/IFsWatcher';
 import { fileKeyOf } from '../../src/extension-backend/ingest/connectorUtils';
+import { duckDbFilename } from '../../src/extension-backend/ingest/ndjsonTail';
 import type { ParseContext } from '../../src/extension-backend/ingest/otelParse';
+import type { IngestSink } from '../../src/extension-backend/ingest/BaseFileConnector';
 import { WorkspaceFolderMatcher } from '../../src/extension-backend/ingest/WorkspaceFolderMatcher';
 import type { CopilotOtelSource } from '../../src/extension-backend/config';
-import { EventStore } from '../../src/extension-backend/store/EventStore';
-import { EventReader } from '../../src/extension-backend/store/EventReader';
-import type { IEventSnapshotReader, SnapshotSourceData } from '../../src/extension-backend/store/EventReader';
+import { SqliteEventStore } from '../../src/extension-backend/store/sqlite/SqliteEventStore';
 import type { RecordFilter } from '../../src/extension-backend/store/EventRepository';
+import { SnapshotReader } from '../../src/extension-backend/app/SnapshotReader';
+import type { ISnapshotReader } from '../../src/extension-backend/app/SnapshotReader';
+import type { SnapshotSourceData } from '../../src/extension-backend/domain/snapshotSource';
+import type { PricingSnapshot, RawEvent } from '../../src/extension-backend/domain/contracts';
 import { UsageService } from '../../src/extension-backend/app/UsageService';
 import type { IConfigService } from '../../src/extension-backend/app/ConfigService';
 import { AlertService } from '../../src/extension-backend/app/AlertService';
@@ -45,15 +48,19 @@ import { RestrictionEngine } from '../../src/extension-backend/app/RestrictionEn
 import { convertLegacyRules } from '../../src/extension-backend/domain/flatAlertImport';
 import type { LegacyRule } from '../../src/extension-backend/domain/flatAlertImport';
 import { buildReconcileInput } from '../../src/extension-backend/wiring/wireRestriction';
+import { createIngestSink } from '../../src/extension-backend/wiring/ingestSink';
+import type { InsertTap } from '../../src/extension-backend/wiring/ingestSink';
 import type { IngestService } from '../../src/extension-backend/ingest/IngestService';
 import type { CurrencyService } from '../../src/extension-backend/pricing/CurrencyService';
 import type { PricingService } from '../../src/extension-backend/pricing/PricingService';
 import { buildStreamBatch, chunkEvents } from '../../src/extension-backend/export/payload';
 import type { StreamBatch } from '../../src/extension-backend/export/payload';
+import { exportUsageData } from '../../src/extension-backend/export/usageExport';
 import { initRepoAttribution } from '../../src/extension-backend/util/repo';
 import type { Logger } from '../../src/extension-backend/util/logger';
 import {
   CLAUDE_FALLBACK_TOKEN_PRICES,
+  createPricer,
   normalizeModelId,
   priceRequest,
   priceTokens,
@@ -73,7 +80,6 @@ import { startOf } from '../../src/extension-backend/util/time';
 import type {
   Filter,
   SnapshotData,
-  UsageEvent,
   UserConfig,
 } from '../../src/extension-backend/domain/types';
 import {
@@ -94,9 +100,12 @@ type Json = Record<string, unknown>;
 // ── Public data shapes ────────────────────────────────────────────────────────
 
 /**
- * A usage event as the connectors map it (before any storage). Optional
- * numeric fields are `null` rather than absent so a comparison against a
- * different implementation cannot confuse "missing" with "undefined".
+ * A stored usage row priced with the frozen pricing inputs. Optional numeric
+ * fields are `null` rather than absent so a comparison against a different
+ * implementation cannot confuse "missing" with "undefined". The store keeps
+ * cache and thinking tokens as 0 when a line reported none; they read as `null`
+ * here, as the recordings have them (a line that reported an explicit 0 reads
+ * as `null` too).
  */
 export interface NormalizedEvent {
   id: string;
@@ -123,22 +132,22 @@ export interface IngestPassReport {
   pass: 'backfill' | 'live';
   /** The frozen clock the pass ran at. */
   at: string;
-  /** Rows the store accepted per connector label (re-reads of known ids add nothing). */
+  /** Rows the store accepted as new per connector label (re-reads of known ids add nothing). */
   inserted: Record<string, number>;
   status: Record<string, string>;
 }
 
 export interface IngestResult {
-  /** Every event the store accepted, in (ts, id) order, as the connectors mapped them. */
+  /** Every row the store accepted as new, in (ts, id) order, as the connectors mapped them. */
   events: NormalizedEvent[];
-  /** What the store actually persisted: cache/thinking tokens are not stored, so they read back null. */
+  /** What the store holds after both passes (a later line of a known Claude message raised its counts). */
   stored: NormalizedEvent[];
   passes: IngestPassReport[];
 }
 
 export interface CsvExport {
   header: string;
-  /** Data lines, ordered by ts descending then id (ties are unordered in DuckDB's output). */
+  /** Data lines, ordered by ts descending then id. */
   rows: string[];
 }
 
@@ -148,7 +157,7 @@ export interface SnapshotRecord {
   now: string;
   /** The filter as resolved to concrete instants (range in epoch ms). */
   filter: Filter;
-  /** How UsageService read it: the memoised no-filter path, or the filtered path with this RecordFilter. */
+  /** How UsageService read it: an empty filter (all of history) or a filtered read with this RecordFilter. */
   read: { path: 'cache' | 'filtered'; recordFilter: RecordFilter | null };
   data: SnapshotSourceData;
 }
@@ -185,7 +194,21 @@ export async function loadPricing(): Promise<FrozenPricing> {
   return { pricePerCredit: manifest.pricePerCredit, currentManifest: manifest, tokenPrices };
 }
 
-const pricingService = (p: FrozenPricing): PricingService => p as unknown as PricingService;
+/** The frozen inputs as the read-time snapshot every golden is priced with. */
+function snapshotOf(p: FrozenPricing): PricingSnapshot {
+  return { manifest: p.currentManifest, tokenPrices: p.tokenPrices, pricePerCredit: p.pricePerCredit, version: 'golden-frozen' };
+}
+
+/** The slice of `PricingService` that UsageService and the harness read. */
+function pricingService(p: FrozenPricing): PricingService {
+  return {
+    pricePerCredit: p.pricePerCredit,
+    currentManifest: p.currentManifest,
+    tokenPrices: p.tokenPrices,
+    snapshot: () => snapshotOf(p),
+    onDidChange: () => ({ dispose() {} }),
+  } as unknown as PricingService;
+}
 
 /** Workspace folders the Claude connector resolves a session's `cwd` against. */
 const FOLDER_MATCHER = new WorkspaceFolderMatcher(() => [
@@ -200,27 +223,23 @@ function withEditorState(ctx: ParseContext): ParseContext {
 }
 
 class GoldenClaude extends ClaudeCodeConnector {
-  constructor(store: EventStore, pricing: FrozenPricing, private readonly dir: string) {
-    super(pricingService(pricing), store.meta, store.fileReader, FOLDER_MATCHER, new NoopFsWatcher(), SILENT);
+  constructor(sink: IngestSink, private readonly dir: string) {
+    super(sink, FOLDER_MATCHER, new NoopFsWatcher(), SILENT);
   }
   protected override async discover(): Promise<{ globs: string[]; allowedRoots: string[]; searchedDirs: string[] }> {
     return { globs: [path.join(this.dir, '**', '*.jsonl').replace(/\\/g, '/')], allowedRoots: [this.dir], searchedDirs: [this.dir] };
   }
-  protected override async buildContext(globs: string[], watermarkMs: number | null = null): Promise<ParseContext> {
-    return withEditorState(await super.buildContext(globs, watermarkMs));
+  protected override async buildContext(live: boolean): Promise<ParseContext> {
+    return withEditorState(await super.buildContext(live));
   }
 }
 
 class GoldenCopilot extends CopilotConnector {
-  constructor(store: EventStore, pricing: FrozenPricing, source: CopilotOtelSource, private readonly key: string) {
-    super(pricingService(pricing), store.meta, store.fileReader, () => source, [], new NoopFsWatcher(), SILENT);
+  constructor(sink: IngestSink, source: CopilotOtelSource) {
+    super(sink, () => source, [], new NoopFsWatcher(), SILENT);
   }
-  /** One watermark per source: the production connector is the only one in a store. */
-  protected override get watermarkKey(): string {
-    return `copilot:${this.key}:watermark`;
-  }
-  protected override async buildContext(globs: string[], watermarkMs: number | null = null): Promise<ParseContext> {
-    return withEditorState(await super.buildContext(globs, watermarkMs));
+  protected override async buildContext(live: boolean): Promise<ParseContext> {
+    return withEditorState(await super.buildContext(live));
   }
 }
 
@@ -228,16 +247,14 @@ class GoldenCopilot extends CopilotConnector {
 
 export interface World {
   readonly tz: string;
-  readonly store: EventStore;
+  readonly store: SqliteEventStore;
   readonly root: string;
   readonly pricing: FrozenPricing;
   readonly passes: IngestPassReport[];
-  /** False when DuckDB's sqlite extension cannot be installed (offline): span-DB events are then absent. */
-  readonly sqliteAvailable: boolean;
-  /** Every event the store accepted, as the connectors mapped them (full UsageEvent objects). */
-  readonly freshRaw: readonly UsageEvent[];
-  /** The same events grouped by `onInserted` call (one per connector pass): what the exporter is handed. */
-  readonly insertCalls: ReadonlyArray<readonly UsageEvent[]>;
+  /** Every row the store accepted as new, as the connectors mapped them. */
+  readonly freshRaw: readonly RawEvent[];
+  /** The same rows grouped by `insert` call (one per batch of a file): what the exporter is handed. */
+  readonly insertCalls: ReadonlyArray<readonly RawEvent[]>;
   events(): NormalizedEvent[];
   stored(): Promise<NormalizedEvent[]>;
   labelId(id: string): string;
@@ -266,26 +283,29 @@ async function appendTree(from: string, to: string): Promise<void> {
   }
 }
 
-function normalize(e: UsageEvent, label: (id: string) => string): NormalizedEvent {
-  const cats = e.costByCategory;
+const orNull = (n: number): number | null => (n > 0 ? n : null);
+
+/** A stored row priced with `price`, in the recordings' shape. */
+function normalize(e: RawEvent, price: ReturnType<typeof createPricer>, label: (id: string) => string): NormalizedEvent {
+  const { credits, cost, costByCategory: cats } = price(e);
   return {
     id: label(e.id),
     ts: e.ts,
     model: e.modelId,
     surface: e.surface,
     source: e.source,
-    repo: e.repo ?? null,
-    branch: e.branch ?? null,
-    attribution: e.attribution ?? null,
-    language: e.language ?? null,
-    promptTokens: e.promptTokens ?? null,
-    completionTokens: e.completionTokens ?? null,
-    cacheCreationTokens: e.cacheCreationTokens ?? null,
-    cacheReadTokens: e.cacheReadTokens ?? null,
-    thinkingTokens: e.thinkingTokens ?? null,
-    credits: e.credits,
-    cost: e.cost,
-    estimated: e.estimated,
+    repo: e.repo,
+    branch: e.branch,
+    attribution: e.attribution,
+    language: e.language,
+    promptTokens: e.promptTokens,
+    completionTokens: e.completionTokens,
+    cacheCreationTokens: orNull(e.cacheCreationTokens),
+    cacheReadTokens: orNull(e.cacheReadTokens),
+    thinkingTokens: orNull(e.thinkingTokens),
+    credits,
+    cost,
+    estimated: true,
     costByCategory: cats && Object.keys(cats).length > 0 ? { ...(cats as Record<string, number>) } : null,
   };
 }
@@ -294,8 +314,8 @@ const byTsThenId = (a: NormalizedEvent, b: NormalizedEvent): number => a.ts - b.
 
 /**
  * Open a store in zone `tz` and ingest the fixtures in two passes: a backfill
- * (no watermark yet, so nothing is "live") and a later live pass over the
- * appended bytes, which exercises the watermark, partial lines and the
+ * (no `ingest_state` rows yet, so nothing is "live") and a later live pass over
+ * the appended bytes, which exercises the tailer's resume, partial lines and the
  * active-editor heuristics. `now` overrides the live pass's clock.
  */
 export async function openWorld(opts: { tz: string; now?: number; retentionDays?: number }): Promise<World> {
@@ -310,23 +330,29 @@ export async function openWorld(opts: { tz: string; now?: number; retentionDays?
     await copyTree(path.join(FIXTURES, 'copilot'), copilotDir);
     const pricing = await loadPricing();
 
-    const store = await EventStore.open(path.join(root, 'db'), opts.retentionDays, SILENT);
+    const store = await SqliteEventStore.open(path.join(root, 'db'), {
+      logger: SILENT,
+      ...(opts.retentionDays !== undefined ? { retentionDays: opts.retentionDays } : {}),
+    });
 
-    const raw: UsageEvent[] = [];
-    const insertCalls: UsageEvent[][] = [];
-    store.writer.onInserted = (events) => {
-      const copy = events.map((e) => ({ ...e }));
-      insertCalls.push(copy);
-      raw.push(...copy);
+    const raw: RawEvent[] = [];
+    const insertCalls: RawEvent[][] = [];
+    const tap: InsertTap = {
+      onFresh: (events) => {
+        const copy = events.map((e) => ({ ...e }));
+        insertCalls.push(copy);
+        raw.push(...copy);
+      },
     };
+    const sink = createIngestSink(store, tap, SILENT);
 
     const otel = (name: string, kind: CopilotOtelSource['kind']): CopilotOtelSource => ({ kind, path: path.join(copilotDir, name) });
     const connectors: Array<[string, { start(): Promise<void>; getStatus(): string; dispose(): void }]> = [
-      ['claude', new GoldenClaude(store, pricing, claudeDir)],
-      ['copilot-otel', new GoldenCopilot(store, pricing, otel('otel.jsonl', 'ndjson'), 'otel')],
-      ['copilot-map', new GoldenCopilot(store, pricing, otel('otel-map.jsonl', 'ndjson'), 'map')],
-      ['copilot-mixed', new GoldenCopilot(store, pricing, otel('otel-mixed.jsonl', 'ndjson'), 'mixed')],
-      ['copilot-sqlite', new GoldenCopilot(store, pricing, otel('spans.db', 'sqlite'), 'sqlite')],
+      ['claude', new GoldenClaude(sink, claudeDir)],
+      ['copilot-otel', new GoldenCopilot(sink, otel('otel.jsonl', 'ndjson'))],
+      ['copilot-map', new GoldenCopilot(sink, otel('otel-map.jsonl', 'ndjson'))],
+      ['copilot-mixed', new GoldenCopilot(sink, otel('otel-mixed.jsonl', 'ndjson'))],
+      ['copilot-sqlite', new GoldenCopilot(sink, otel('spans.db', 'sqlite'))],
     ];
 
     const passes: IngestPassReport[] = [];
@@ -349,18 +375,19 @@ export async function openWorld(opts: { tz: string; now?: number; retentionDays?
     await runPass('live', liveNow);
     connectors.forEach(([, c]) => c.dispose());
 
-    // Ids embed fileKeyOf(absolute path) for ndjson spans without a hash of their own: swap in stable labels.
+    // Ids embed fileKeyOf(path) for ndjson spans without a hash of their own: swap in stable labels.
     const keyLabels = new Map<string, string>();
     for (const name of ['otel.jsonl', 'otel-map.jsonl', 'otel-mixed.jsonl']) {
       const file = path.join(copilotDir, name);
-      keyLabels.set(fileKeyOf(file), name);
-      keyLabels.set(fileKeyOf(await fs.realpath(file)), name);
+      keyLabels.set(fileKeyOf(duckDbFilename(file)), name);
+      keyLabels.set(fileKeyOf(duckDbFilename(await fs.realpath(file))), name);
     }
     const labelId = (id: string): string => {
       const m = /^local:([0-9a-z]+):/.exec(id);
       const name = m ? keyLabels.get(m[1]!) : undefined;
       return name ? id.replace(`local:${m![1]!}:`, `local:{${name}}:`) : id;
     };
+    const price = createPricer(snapshotOf(pricing));
 
     return {
       tz,
@@ -368,35 +395,21 @@ export async function openWorld(opts: { tz: string; now?: number; retentionDays?
       root,
       pricing,
       passes,
-      // The span DB is read through DuckDB's sqlite extension; offline, that read fails quietly and yields no rows.
-      sqliteAvailable: raw.some((e) => e.id.startsWith('local:cp:')),
       freshRaw: raw,
       insertCalls,
       labelId,
-      events: () => raw.map((e) => normalize(e, labelId)).sort(byTsThenId),
-      stored: async () => withTz(tz, async () => (await store.reader.find()).map((e) => normalize(e, labelId)).sort(byTsThenId)),
+      events: () => raw.map((e) => normalize(e, price, labelId)).sort(byTsThenId),
+      stored: async () => {
+        const out: NormalizedEvent[] = [];
+        for await (const chunk of store.exportRows()) for (const e of chunk) out.push(normalize(e, price, labelId));
+        return out.sort(byTsThenId);
+      },
       close: async () => {
-        store.dispose();
+        await store.close();
         await fs.rm(root, { recursive: true, force: true });
       },
     };
   });
-}
-
-/** True when DuckDB's `sqlite` extension can be installed and loaded (it is downloaded on first use; offline it may not be). */
-export async function sqliteExtensionAvailable(): Promise<boolean> {
-  const instance = await DuckDBInstance.create(':memory:');
-  const conn = await instance.connect();
-  try {
-    await conn.run('INSTALL sqlite');
-    await conn.run('LOAD sqlite');
-    return true;
-  } catch {
-    return false;
-  } finally {
-    conn.closeSync();
-    instance.closeSync();
-  }
 }
 
 /** Ingest the fixtures and return what the connectors produced (see {@link openWorld}). */
@@ -437,25 +450,6 @@ const NO_BILLING_USER_CONFIG: UserConfig = {
   alerts: { velocityEnabled: false, velocityCreditsPerHour: 0 },
 };
 
-/**
- * DuckDB's `ORDER BY credits DESC` leaves ties in an unspecified (run-to-run)
- * order and the sankey list has no ORDER BY at all, so a recording must not
- * depend on either: break ties by name and sort the sankey by model, surface.
- * (Listed in INTENDED_DIFFERENCES.md as unspecified order, not behaviour.)
- */
-function stabilise(d: SnapshotSourceData): SnapshotSourceData {
-  const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-  const byCredits = <T extends { credits: number }>(name: (t: T) => string) => (a: T, b: T): number =>
-    b.credits - a.credits || cmp(name(a), name(b));
-  return {
-    ...d,
-    models: [...d.models].sort(byCredits((m) => m.modelId)),
-    repos: [...d.repos].sort(byCredits((r) => r.repo)),
-    languages: [...d.languages].sort(byCredits((l) => l.language)),
-    sankey: [...d.sankey].sort((a, b) => cmp(a.model, b.model) || cmp(a.surface, b.surface)),
-  };
-}
-
 interface Kit {
   svc: UsageService;
   readPaths: Array<SnapshotRecord['read']>;
@@ -469,34 +463,31 @@ interface Kit {
 }
 
 function makeKit(
-  reader: IEventSnapshotReader,
+  reader: ISnapshotReader,
   pricing: FrozenPricing,
   opts: { config?: UserConfig; rates?: Record<string, number>; currency?: string; alerts?: AlertService } = {},
 ): Kit {
   let config: UserConfig = { ...(opts.config ?? NO_BILLING_USER_CONFIG), ...(opts.currency ? { currency: opts.currency } : {}) };
   const readPaths: Array<SnapshotRecord['read']> = [];
   const reads: SnapshotSourceData[] = [];
-  const spy: IEventSnapshotReader = {
-    readSnapshotCache: async () => {
-      readPaths.push({ path: 'cache', recordFilter: null });
-      const data = stabilise(await reader.readSnapshotCache());
-      reads.push(data);
-      return data;
-    },
-    readFilteredSnapshot: async (f) => {
+  const spy: ISnapshotReader = {
+    read: async (f, now) => {
       const { range, models, surfaces, repos, branches, sources } = f;
+      const empty = Object.keys(f).length === 0;
       readPaths.push({
-        path: 'filtered',
-        recordFilter: {
-          ...(range ? { range } : {}),
-          ...(models ? { models } : {}),
-          ...(surfaces ? { surfaces } : {}),
-          ...(repos ? { repos } : {}),
-          ...(branches ? { branches } : {}),
-          ...(sources ? { sources } : {}),
-        },
+        path: empty ? 'cache' : 'filtered',
+        recordFilter: empty
+          ? null
+          : {
+              ...(range ? { range } : {}),
+              ...(models ? { models } : {}),
+              ...(surfaces ? { surfaces } : {}),
+              ...(repos ? { repos } : {}),
+              ...(branches ? { branches } : {}),
+              ...(sources ? { sources } : {}),
+            },
       });
-      const data = stabilise(await reader.readFilteredSnapshot(f));
+      const data = await reader.read(f, now);
       reads.push(data);
       return data;
     },
@@ -514,10 +505,15 @@ function makeKit(
   return kit;
 }
 
+/** A reader over the world's store with the frozen prices (a fresh one per call: its memo is per instance). */
+function readerFor(world: World): SnapshotReader {
+  return new SnapshotReader(world.store, { snapshot: () => snapshotOf(world.pricing) });
+}
+
 /**
  * The snapshot source data UsageService reads for `filter` at epoch-ms `now`,
- * together with how it read it: the memoised no-filter path, or the filtered
- * path with the default 365-day range when the filter has none.
+ * together with how it read it: an empty filter (all of history), or the
+ * filtered read with the default 365-day range when the filter has none.
  */
 export async function readSnapshot(
   world: World,
@@ -525,9 +521,7 @@ export async function readSnapshot(
   now: number,
 ): Promise<{ read: SnapshotRecord['read']; data: SnapshotSourceData }> {
   return withTz(world.tz, async () => {
-    // A fresh reader per call (its no-filter memo is keyed on the write version, which a bare reader never sees bump).
-    const reader = new EventReader(world.store.conn, { version: 0 }, () => now);
-    const kit = makeKit(reader, world.pricing);
+    const kit = makeKit(readerFor(world), world.pricing);
     try {
       await withClock(now, () => kit.svc.setFilter(filter));
       return { read: kit.readPaths[kit.readPaths.length - 1]!, data: kit.reads[kit.reads.length - 1]! };
@@ -565,9 +559,8 @@ export async function usageSnapshot(
   const tz = world.tz as GoldenTz;
   return withTz(tz, async () => {
     const now = localInstant(nowSpec.local(tz));
-    const reader = new EventReader(world.store.conn, { version: 0 }, () => now);
     const config: UserConfig = { ...NO_BILLING_USER_CONFIG, ...(opts.config ?? {}) };
-    const kit = makeKit(reader, world.pricing, { config, ...(opts.rates ? { rates: opts.rates } : {}), ...(opts.currency ? { currency: opts.currency } : {}) });
+    const kit = makeKit(readerFor(world), world.pricing, { config, ...(opts.rates ? { rates: opts.rates } : {}), ...(opts.currency ? { currency: opts.currency } : {}) });
     try {
       await withClock(now, () => kit.svc.setFilter(resolveFilter(spec)));
       const cur = kit.svc.current!;
@@ -589,8 +582,9 @@ export async function usageSnapshot(
 /** Credits per branch (the branch-cap alert's input). */
 export async function creditsByBranch(world: World, branches: string[]): Promise<Record<string, number>> {
   return withTz(world.tz, async () => {
+    const reader = readerFor(world);
     const out: Record<string, number> = {};
-    for (const b of branches) out[b] = await world.store.reader.creditsByBranch(b);
+    for (const b of branches) out[b] = await reader.creditsByBranch(b);
     return out;
   });
 }
@@ -599,7 +593,7 @@ export async function creditsByBranch(world: World, branches: string[]): Promise
 
 async function exportText(world: World, format: 'csv' | 'json'): Promise<string[]> {
   const file = path.join(world.root, `export.${format}`);
-  await withTz(world.tz, () => world.store.reader.exportTo(file, format));
+  await withTz(world.tz, () => exportUsageData(file, format, world.store, snapshotOf(world.pricing)));
   const text = await fs.readFile(file, 'utf8');
   return text.split('\n').filter((l) => l.length > 0).map((l) => labelLine(world, l));
 }
@@ -626,7 +620,7 @@ function sortExport(lines: string[], format: 'csv' | 'json'): string[] {
   });
 }
 
-/** "Export usage data" as CSV: DuckDB's `COPY events TO ... (FORMAT CSV, HEADER true)`. */
+/** "Export usage data" as CSV (`exportUsageData`). */
 export async function exportCsv(world: World): Promise<CsvExport> {
   const lines = await exportText(world, 'csv');
   return { header: lines[0]!, rows: sortExport(lines.slice(1), 'csv') };
@@ -638,18 +632,18 @@ export async function exportJson(world: World): Promise<Json[]> {
 }
 
 /**
- * The exact payloads the exporter would send for the freshly ingested events,
- * in the order container.ts produces them: per `onInserted` call (one per
- * connector pass), chunked oldest-first at 100 and built by `buildStreamBatch`, with
- * the clock frozen at `now` (including `new Date()`, which supplies
- * `tz_offset_minutes`) and the machine id supplied by the vscode mock.
+ * The exact payloads the exporter would send for the freshly ingested rows, in
+ * the order the wiring produces them: per `insert` call, chunked oldest-first at
+ * 100 and built by `buildStreamBatch` with the frozen prices, the clock frozen at
+ * `now` (which is `sent_at`, and the instant `tz_offset_minutes` is taken at)
+ * and the machine id supplied by the vscode mock.
  */
 export function streamBatch(world: World, opts: { now: number }): StreamBatch[] {
   return withTzSync(world.tz, () =>
     withFrozenDateSync(opts.now, () =>
       world.insertCalls.flatMap((events) =>
         chunkEvents(events).map((chunk) => {
-          const batch = buildStreamBatch(chunk);
+          const batch = buildStreamBatch(chunk, snapshotOf(world.pricing));
           return { ...batch, events: batch.events.map((e) => ({ ...e, id: world.labelId(e.id) })) };
         }),
       ),
@@ -797,9 +791,8 @@ export async function alertSequence(opts: { tz: string }): Promise<AlertStep[]> 
         branchBudgets: { 'feature/x': 40 },
       };
       let current = 0;
-      const reader: IEventSnapshotReader = {
-        readSnapshotCache: async () => scriptData(ALERT_SCRIPT[current]!, times[current]!),
-        readFilteredSnapshot: async () => scriptData(ALERT_SCRIPT[current]!, times[current]!),
+      const reader: ISnapshotReader = {
+        read: async () => scriptData(ALERT_SCRIPT[current]!, times[current]!),
         creditsByBranch: async () => ALERT_SCRIPT[current]!.branchCredits,
       };
       const warnings: string[] = [];

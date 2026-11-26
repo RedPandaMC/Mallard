@@ -395,6 +395,14 @@ export class SqliteEventStore implements IUsageStore {
     return this.exclusive(() => num(this.db.get('SELECT count(*) AS c FROM events')!['c']));
   }
 
+  /** Oldest and newest `ts` of any stored row, or null when the store is empty. */
+  timeBounds(): Promise<{ minTs: number; maxTs: number } | null> {
+    return this.exclusive(() => {
+      const row = this.db.get('SELECT min(ts) AS lo, max(ts) AS hi FROM events')!;
+      return row['lo'] === null ? null : { minTs: num(row['lo']), maxTs: num(row['hi']) };
+    });
+  }
+
   // ── Meta and ingest state ───────────────────────────────────────────────────
 
   getMeta(key: string): Promise<string | null> {

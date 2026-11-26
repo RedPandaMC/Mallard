@@ -1,5 +1,5 @@
 /**
- * Records the golden outputs of TODAY's implementation into test/golden/expected/.
+ * Records the golden outputs of the current implementation into test/golden/expected/.
  *
  *     npx tsx test/golden/record.ts
  *     (or: bun run golden:record)
@@ -11,14 +11,10 @@
  *   - `<name>.<zone>.json`   when it depends on the zone (snapshots, usage,
  *                            alerts, stream envelope, compaction).
  * Run it only when a recorded behaviour is meant to change, and review the
- * diff. Needs the DuckDB `sqlite` extension (downloaded on first use), because
- * the Copilot span DB is read through it. Recordings contain no wall-clock
- * timestamps and no absolute paths, so re-running on an unchanged tree is a
- * no-op diff.
- *
- * Other implementations (the node:sqlite stack) are checked against these
- * files by test/unit/golden/*.test.ts, minus the differences listed in
- * test/golden/INTENDED_DIFFERENCES.md.
+ * diff. Recordings contain no wall-clock timestamps and no absolute paths, so
+ * re-running on an unchanged tree is a no-op diff. (The recordings were first
+ * made by the DuckDB stack; the differences the node:sqlite cutover brought are
+ * listed in test/golden/INTENDED_DIFFERENCES.md.)
  */
 import './support/env';
 import { promises as fs } from 'fs';
@@ -34,11 +30,7 @@ async function main(): Promise<void> {
   const perTz = new Map<string, GoldenSet>();
   for (const tz of GOLDEN_TZS) {
     const t0 = Date.now();
-    const { goldens, sqliteAvailable } = await computeTzGoldens(tz);
-    if (!sqliteAvailable) {
-      throw new Error("DuckDB's sqlite extension is unavailable (offline?); the Copilot span DB cannot be recorded.");
-    }
-    perTz.set(tz, goldens);
+    perTz.set(tz, await computeTzGoldens(tz));
     console.log(`computed ${tz} in ${Date.now() - t0} ms`);
   }
 

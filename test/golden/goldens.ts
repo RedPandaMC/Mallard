@@ -87,8 +87,8 @@ async function usageCases(world: World): Promise<Record<string, unknown>> {
   };
 }
 
-/** All zone-dependent goldens for `tz`. `sqliteAvailable` is false when the span DB could not be read (offline). */
-export async function computeTzGoldens(tz: GoldenTz): Promise<{ goldens: GoldenSet; sqliteAvailable: boolean }> {
+/** All zone-dependent goldens for `tz`. */
+export async function computeTzGoldens(tz: GoldenTz): Promise<GoldenSet> {
   const world = await openWorld({ tz });
   try {
     const goldens: GoldenSet = {};
@@ -124,7 +124,7 @@ export async function computeTzGoldens(tz: GoldenTz): Promise<{ goldens: GoldenS
     } finally {
       await compacting.close();
     }
-    return { goldens, sqliteAvailable: world.sqliteAvailable };
+    return goldens;
   } finally {
     await world.close();
   }

@@ -74,9 +74,9 @@ export const STREAM_BATCH_MAX_EVENTS = 100;
  * The wire event of a stored row, priced with `pricing` (pass `price`, a pricer
  * built once with {@link createPricer}, when converting many rows).
  * Token fields appear only when the row has something to say: prompt and
- * completion tokens when reported (a known 0 is sent), thinking tokens when
- * above 0, and the two cache counts together when either is above 0 (Claude
- * Code reports them as a pair).
+ * completion tokens when reported (a known 0 is sent), cache and thinking
+ * tokens when above 0 (the store keeps 0 for "not reported" and for an explicit
+ * 0 alike).
  */
 export function toStreamEvent(
   e: RawEvent,
@@ -84,7 +84,6 @@ export function toStreamEvent(
   price: (u: PricedUsage) => UsageCost = createPricer(pricing),
 ): StreamEvent {
   const cost = price(e);
-  const cache = e.cacheReadTokens > 0 || e.cacheCreationTokens > 0;
   return {
     id: e.id,
     ts: e.ts,
@@ -96,7 +95,8 @@ export function toStreamEvent(
     estimated: true,
     ...(e.promptTokens !== null ? { prompt_tokens: e.promptTokens } : {}),
     ...(e.completionTokens !== null ? { completion_tokens: e.completionTokens } : {}),
-    ...(cache ? { cache_creation_tokens: e.cacheCreationTokens, cache_read_tokens: e.cacheReadTokens } : {}),
+    ...(e.cacheCreationTokens > 0 ? { cache_creation_tokens: e.cacheCreationTokens } : {}),
+    ...(e.cacheReadTokens > 0 ? { cache_read_tokens: e.cacheReadTokens } : {}),
     ...(e.thinkingTokens > 0 ? { thinking_tokens: e.thinkingTokens } : {}),
     ...(cost.costByCategory !== undefined ? { cost_by_category: { ...cost.costByCategory } as Record<string, number> } : {}),
     ...(e.language !== null ? { language: e.language } : {}),

@@ -1,5 +1,5 @@
 import { strict as assert } from 'assert';
-import { ingestFixtures, resolveNow, snapshot, sqliteExtensionAvailable } from '../../golden/pipeline';
+import { ingestFixtures, resolveNow, snapshot } from '../../golden/pipeline';
 import { NOW_SPECS } from '../../golden/scenarios';
 import { loadExpected } from '../../golden/support/canon';
 import { diffGolden } from '../../golden/support/diff';
@@ -11,11 +11,6 @@ import { diffGolden } from '../../golden/support/diff';
  */
 describe('golden harness: one-call API', function () {
   this.timeout(60_000);
-
-  before(async function () {
-    // The span-DB fixture is read through DuckDB's sqlite extension (downloaded on first use).
-    if (!(await sqliteExtensionAvailable())) this.skip();
-  });
 
   it('ingestFixtures returns the recorded events, persisted rows and pass reports', async () => {
     const result = await ingestFixtures({ tz: 'Pacific/Auckland' });

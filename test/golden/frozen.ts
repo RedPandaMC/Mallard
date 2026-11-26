@@ -1,7 +1,7 @@
 /**
  * Synchronous access to the recordings and the frozen pricing inputs, for tests
- * that check a new implementation against `test/golden/expected/` without
- * running the DuckDB pipeline. (`pipeline.ts` is the async, store-driving side.)
+ * that check the pure engines against `test/golden/expected/` without running
+ * the pipeline. (`pipeline.ts` is the async, store-driving side.)
  */
 import { existsSync, readFileSync } from 'fs';
 import * as path from 'path';
@@ -30,8 +30,19 @@ export function loadExpectedSync(name: string, tz: string): unknown {
   return JSON.parse(readFileSync(file, 'utf8')) as unknown;
 }
 
-/** The recording's mapped events (they carry cache and thinking tokens), and the same as stored rows. */
+/** The recording's mapped events (the rows the store accepted as new, as first seen), and the same as stored rows. */
 export function loadGoldenEvents(tz: string): { recorded: NormalizedEvent[]; raw: RawEvent[] } {
   const { events } = loadExpectedSync('events', tz) as { events: NormalizedEvent[] };
   return { recorded: events, raw: events.map(toRawEvent) };
+}
+
+/**
+ * The rows the store held after the recorded ingest: the same as the mapped
+ * events, except that a later line of a known Claude message already raised its
+ * counts (`msg_late`: 5 -> 400 tokens, agent). The snapshot and compaction
+ * recordings were read from these.
+ */
+export function loadGoldenStored(tz: string): { recorded: NormalizedEvent[]; raw: RawEvent[] } {
+  const { stored } = loadExpectedSync('events', tz) as { stored: NormalizedEvent[] };
+  return { recorded: stored, raw: stored.map(toRawEvent) };
 }
