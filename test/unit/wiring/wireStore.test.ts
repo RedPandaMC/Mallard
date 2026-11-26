@@ -15,6 +15,7 @@ import {
   wireStore,
 } from '../../../src/extension-backend/wiring/wireStore';
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- a mutable module object (an ES namespace import cannot be reassigned)
 const https = require('https') as typeof import('https');
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };

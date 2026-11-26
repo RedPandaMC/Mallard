@@ -15,14 +15,12 @@ describe('SnapshotReader — the dashboard read on the store, priced at read tim
   let store: SqliteEventStore;
   let dir: string;
   let pricing: PricingSnapshot;
-  let pricingReads: number;
-  const reader = (): SnapshotReader => new SnapshotReader(store, { snapshot: () => (pricingReads++, pricing) });
+  const reader = (): SnapshotReader => new SnapshotReader(store, { snapshot: () => pricing });
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mallard-snapreader-'));
     store = await SqliteEventStore.open(dir);
     pricing = FROZEN;
-    pricingReads = 0;
   });
   afterEach(async () => {
     await store.close();

@@ -1,4 +1,7 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { SETTING_ENTRIES } from '../../src/extension-backend/config/settings';
 import { manifestProperties, manifestProperty } from '../unit/config/manifestProperty';
@@ -86,6 +89,30 @@ describe('Mallard extension (integration)', () => {
     await vscode.commands.executeCommand('mallard.refresh');
     assert.strictEqual(ext.isActive, true);
     assert.strictEqual(ext.exports.status, 'ready');
+  });
+
+  it('ingests a Claude Code session log from the config dir and exports the row, priced (store, tailer and export in a real host)', async () => {
+    await activateOrFail();
+    await vscode.commands.executeCommand('mallard.refresh');
+    const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mallard-it-export-')), 'usage.json');
+    const window = vscode.window as unknown as { showSaveDialog: typeof vscode.window.showSaveDialog };
+    const original = window.showSaveDialog;
+    window.showSaveDialog = async () => vscode.Uri.file(out);
+    try {
+      await vscode.commands.executeCommand('mallard.exportData');
+    } finally {
+      window.showSaveDialog = original;
+    }
+    // Newline-delimited JSON, one object per stored row.
+    const rows = fs.readFileSync(out, 'utf8').split('\n').filter((l) => l.length > 0).map((l) => JSON.parse(l) as Record<string, unknown>);
+    const row = rows.find((r) => r['id'] === 'claude-code:msg_it_1:req_it_1');
+    assert.ok(row, `the session line should be in the export (${rows.length} rows: ${rows.map((r) => String(r['id'])).join(' | ')})`);
+    assert.strictEqual(row['modelId'], 'claude-sonnet-4-5-20250929');
+    assert.strictEqual(row['promptTokens'], 1200);
+    assert.strictEqual(row['completionTokens'], 340);
+    assert.strictEqual(row['cacheReadTokens'], 5000);
+    assert.strictEqual(row['branch'], 'integration-branch');
+    assert.ok(Number(row['cost']) > 0, 'priced at export time from the bundled prices');
   });
 
   it('contributes exactly the settings in the table, as the table says (read back from the installed manifest)', () => {

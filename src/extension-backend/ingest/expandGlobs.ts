@@ -11,6 +11,7 @@ import * as path from 'path';
 function segmentMatcher(segment: string): (name: string) => boolean {
   if (!segment.includes('*')) return (name) => name === segment;
   const body = segment.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/\\\\]*');
+  // eslint-disable-next-line security/detect-non-literal-regexp -- every character of the pattern but `*` is escaped above
   const re = new RegExp(`^${body}$`);
   return (name) => re.test(name);
 }
