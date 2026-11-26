@@ -1,7 +1,8 @@
 import { strict as assert } from 'assert';
 import * as vscode from 'vscode';
 import { UsageService } from '../../../src/extension-backend/app/UsageService';
-import type { IEventSnapshotReader, SnapshotSourceData } from '../../../src/extension-backend/store/EventReader';
+import type { ISnapshotReader } from '../../../src/extension-backend/app/SnapshotReader';
+import type { SnapshotSourceData } from '../../../src/extension-backend/domain/snapshotSource';
 import { PricingService } from '../../../src/extension-backend/pricing/PricingService';
 import { IngestService } from '../../../src/extension-backend/ingest/IngestService';
 import { CurrencyService } from '../../../src/extension-backend/pricing/CurrencyService';
@@ -35,10 +36,9 @@ const EMPTY_DATA: SnapshotSourceData = {
   weekday: [0, 0, 0, 0, 0, 0, 0],
 };
 
-function makeReader(data: SnapshotSourceData = EMPTY_DATA): IEventSnapshotReader {
+function makeReader(data: SnapshotSourceData = EMPTY_DATA): ISnapshotReader {
   return {
-    readSnapshotCache: async () => data,
-    readFilteredSnapshot: async () => data,
+    read: async () => data,
     creditsByBranch: async () => 0,
   };
 }
@@ -233,9 +233,8 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
 
   it('billing-only updates re-emit without re-reading the store', async () => {
     let reads = 0;
-    const reader: IEventSnapshotReader = {
-      readSnapshotCache: async () => { reads += 1; return EMPTY_DATA; },
-      readFilteredSnapshot: async () => { reads += 1; return EMPTY_DATA; },
+    const reader: ISnapshotReader = {
+      read: async () => { reads += 1; return EMPTY_DATA; },
       creditsByBranch: async () => 0,
     };
     let fireBilling: () => void = () => {};

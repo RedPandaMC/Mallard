@@ -9,7 +9,7 @@ import { DEFAULT_USER_CONFIG } from '../../../src/extension-backend/domain/types
 import type { IngestService } from '../../../src/extension-backend/ingest/IngestService';
 import type { CurrencyService } from '../../../src/extension-backend/pricing/CurrencyService';
 import type { PricingService } from '../../../src/extension-backend/pricing/PricingService';
-import type { EventStore } from '../../../src/extension-backend/store/EventStore';
+import type { SnapshotReaderStore } from '../../../src/extension-backend/app/SnapshotReader';
 import { wireUsage } from '../../../src/extension-backend/wiring/wireUsage';
 import type { WiringScope } from '../../../src/extension-backend/wiring/scope';
 
@@ -40,16 +40,15 @@ describe('wireUsage', () => {
       dispose() {},
     } as unknown as IngestService;
     const store = {
-      reader: {
-        readSnapshotCache: async () => {
-          throw new Error('store unavailable');
-        },
-        readFilteredSnapshot: async () => {
-          throw new Error('store unavailable');
-        },
-        creditsByBranch: async () => 0,
+      aggregateRange: async () => {
+        throw new Error('store unavailable');
       },
-    } as unknown as EventStore;
+      timeBounds: async () => {
+        throw new Error('store unavailable');
+      },
+      requestsByModelForBranch: async () => [],
+      dataVersion: () => 0,
+    } as unknown as SnapshotReaderStore;
     const github = over.github ?? ({
       fetch: () => errAsync(new BillingError('not-signed-in', 'Not signed in')),
       onDidChange: () => ({ dispose() {} }),
@@ -66,7 +65,7 @@ describe('wireUsage', () => {
     const alerts = new AlertService({ host: { showWarningMessage: async () => undefined }, config: () => userConfig.get() });
     const wired = wireUsage(s, {
       store,
-      pricing: { pricePerCredit: 0.04, currentManifest: undefined } as unknown as PricingService,
+      pricing: { pricePerCredit: 0.04, currentManifest: undefined, onDidChange: () => ({ dispose() {} }), snapshot: () => ({ manifest: { version: 1, pricePerCredit: 0.04, updatedAt: '', models: {} }, tokenPrices: undefined, pricePerCredit: 0.04, version: 'v' }) } as unknown as PricingService,
       ingest,
       userConfig,
       currency,

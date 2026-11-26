@@ -7,7 +7,8 @@ import type { CurrencyService } from '../../../src/extension-backend/pricing/Cur
 import type { IngestService } from '../../../src/extension-backend/ingest/IngestService';
 import type { PricingService } from '../../../src/extension-backend/pricing/PricingService';
 import type { IConfigService } from '../../../src/extension-backend/app/ConfigService';
-import type { IEventSnapshotReader, SnapshotSourceData } from '../../../src/extension-backend/store/EventReader';
+import type { ISnapshotReader } from '../../../src/extension-backend/app/SnapshotReader';
+import type { SnapshotSourceData } from '../../../src/extension-backend/domain/snapshotSource';
 import { resolveRangePreset } from '../../../src/extension-backend/domain/rangePreset';
 import type { Filter, UserConfig } from '../../../src/extension-backend/domain/types';
 
@@ -73,21 +74,22 @@ function recordingLogger() {
   };
 }
 
+const priceChange = emitter<string>();
+
 function harness(opts: {
-  reader?: Partial<IEventSnapshotReader>;
+  reader?: Partial<ISnapshotReader>;
   config?: UserConfig;
   github?: IBillingProvider;
 } = {}) {
-  const reader: IEventSnapshotReader = {
-    readSnapshotCache: async () => BUSY,
-    readFilteredSnapshot: async () => BUSY,
+  const reader: ISnapshotReader = {
+    read: async () => BUSY,
     creditsByBranch: async () => 0,
     ...opts.reader,
   };
   const cfgEmitter = emitter<UserConfig>();
   const config = opts.config ?? baseConfig();
   const userConfig = { get: () => config, onDidChange: cfgEmitter.event } as unknown as IConfigService;
-  const pricing = { pricePerCredit: 0.04, currentManifest: undefined } as unknown as PricingService;
+  const pricing = { pricePerCredit: 0.04, currentManifest: undefined, onDidChange: priceChange.event } as unknown as PricingService;
   const ingest = {
     getStatus: () => ({ kind: 'ok' as const }),
     start: async () => {},
@@ -165,7 +167,7 @@ describe('UsageService — relative date presets are re-resolved on every comput
     const seen: Filter[] = [];
     const { svc } = harness({
       reader: {
-        readFilteredSnapshot: async (f) => {
+        read: async (f) => {
           seen.push(f);
           return EMPTY;
         },
@@ -183,18 +185,30 @@ describe('UsageService — relative date presets are re-resolved on every comput
     svc.dispose();
   });
 
-  it('leaves a non-relative preset ("all") on the fast unfiltered path', async () => {
-    let filteredReads = 0;
-    let cacheReads = 0;
-    const { svc } = harness({
-      reader: {
-        readFilteredSnapshot: async () => (filteredReads++, EMPTY),
-        readSnapshotCache: async () => (cacheReads++, EMPTY),
-      },
-    });
+  it('reads a non-relative preset ("all") as the empty filter: all of history, no default window', async () => {
+    const seen: Filter[] = [];
+    const { svc } = harness({ reader: { read: async (f) => (seen.push(f), EMPTY) } });
     await svc.setFilter({ rangePreset: 'all' });
-    assert.equal(filteredReads, 0);
-    assert.equal(cacheReads, 1);
+    assert.deepEqual(seen, [{}]);
+    svc.dispose();
+  });
+
+  it('gives a filtered read without a range the last 365 days, and keeps an explicit range', async () => {
+    const seen: Filter[] = [];
+    const { svc } = harness({ reader: { read: async (f) => (seen.push(f), EMPTY) } });
+    const realNow = Date.now;
+    try {
+      Date.now = () => Date.UTC(2026, 5, 15, 12);
+      await svc.setFilter({ models: ['m'] });
+      const explicit = { start: Date.UTC(2026, 0, 1), end: Date.UTC(2026, 1, 1) };
+      await svc.setFilter({ models: ['m'], range: explicit });
+    } finally {
+      Date.now = realNow;
+    }
+    assert.deepEqual(seen[0]!.models, ['m']);
+    assert.equal(seen[0]!.range!.end, Date.UTC(2026, 5, 16, 12), 'a day ahead of now');
+    assert.ok(seen[0]!.range!.start <= Date.UTC(2025, 5, 16) && seen[0]!.range!.start > Date.UTC(2025, 5, 14), 'start of the local day 365 days back');
+    assert.deepEqual(seen[1]!.range, { start: Date.UTC(2026, 0, 1), end: Date.UTC(2026, 1, 1) });
     svc.dispose();
   });
 
@@ -202,7 +216,7 @@ describe('UsageService — relative date presets are re-resolved on every comput
     const seen: Filter[] = [];
     const { svc } = harness({
       reader: {
-        readFilteredSnapshot: async (f) => (seen.push(f), EMPTY),
+        read: async (f) => (seen.push(f), EMPTY),
       },
     });
     await svc.setFilter({ rangePreset: 'today' });
@@ -224,7 +238,7 @@ describe('UsageService — compute() is serialised', () => {
     const calls: Array<{ filter: Filter; gate: ReturnType<typeof deferred<SnapshotSourceData>> }> = [];
     const { svc } = harness({
       reader: {
-        readFilteredSnapshot: (f) => {
+        read: (f) => {
           const gate = deferred<SnapshotSourceData>();
           calls.push({ filter: f, gate });
           return gate.promise;
@@ -258,7 +272,7 @@ describe('UsageService — compute() is serialised', () => {
     let fail = true;
     const { svc } = harness({
       reader: {
-        readSnapshotCache: async () => {
+        read: async () => {
           if (fail) throw new Error('db locked');
           return BUSY;
         },
@@ -375,7 +389,7 @@ describe('UsageService — background work failures are logged, not unhandled', 
   it('logs a failing recompute triggered by a config change', async () => {
     const { svc, errors, cfgEmitter } = harness({
       reader: {
-        readSnapshotCache: async () => {
+        read: async () => {
           throw new Error('db gone');
         },
       },
@@ -384,5 +398,24 @@ describe('UsageService — background work failures are logged, not unhandled', 
     await tick();
     assert.ok(errors.some((e) => e.includes('recompute after config change')), errors.join('|'));
     svc.dispose();
+  });
+});
+
+describe('UsageService — a price change reprices history', () => {
+  it('recomputes when PricingService reports changed prices, and logs a failing recompute', async () => {
+    let reads = 0;
+    const { svc } = harness({ reader: { read: async () => (reads++, BUSY) } });
+    await svc.setFilter({});
+    assert.equal(reads, 1);
+    priceChange.fire('v2');
+    await tick();
+    assert.equal(reads, 2, 'the new prices are read through right away');
+    svc.dispose();
+
+    const failing = harness({ reader: { read: async () => { throw new Error('db gone'); } } });
+    priceChange.fire('v3');
+    await tick();
+    assert.ok(failing.errors.some((e) => e.includes('recompute after price change')), failing.errors.join('|'));
+    failing.svc.dispose();
   });
 });
