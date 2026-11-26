@@ -88,7 +88,9 @@ const INSERT_SQL = `INSERT INTO events (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?,
  * A later line of the same Claude message (streamed usage grows) raises each
  * token column to the larger value. Not `max(a, b)`: SQLite's scalar max() is
  * NULL when either side is NULL. Copilot rows are immutable (`source` guard).
- * ?1 prompt, ?2 completion, ?3 cache read, ?4 cache creation, ?5 thinking, ?6 id.
+ * A line that called a tool makes the message agent work (`agent` is sticky), like the
+ * in-memory merge.
+ * ?1 prompt, ?2 completion, ?3 cache read, ?4 cache creation, ?5 thinking, ?6 id, ?7 surface.
  */
 const RAISE_TOKENS_SQL = `
 UPDATE events SET
@@ -96,10 +98,11 @@ UPDATE events SET
   completionTokens    = CASE WHEN ?2 > coalesce(completionTokens, 0) THEN ?2 ELSE completionTokens END,
   cacheReadTokens     = CASE WHEN ?3 > cacheReadTokens     THEN ?3 ELSE cacheReadTokens END,
   cacheCreationTokens = CASE WHEN ?4 > cacheCreationTokens THEN ?4 ELSE cacheCreationTokens END,
-  thinkingTokens      = CASE WHEN ?5 > thinkingTokens      THEN ?5 ELSE thinkingTokens END
+  thinkingTokens      = CASE WHEN ?5 > thinkingTokens      THEN ?5 ELSE thinkingTokens END,
+  surface             = CASE WHEN ?7 = 'agent' THEN 'agent' ELSE surface END
 WHERE id = ?6 AND source = 'claude-code' AND (
   coalesce(?1, 0) > coalesce(promptTokens, 0) OR coalesce(?2, 0) > coalesce(completionTokens, 0) OR
-  ?3 > cacheReadTokens OR ?4 > cacheCreationTokens OR ?5 > thinkingTokens)`;
+  ?3 > cacheReadTokens OR ?4 > cacheCreationTokens OR ?5 > thinkingTokens OR (?7 = 'agent' AND surface <> 'agent'))`;
 
 /** Rolled rows: sums into an existing roll row, NULL tokens stay NULL only when both sides are, 'heuristic' wins. */
 const ROLL_UPSERT_SQL = `
@@ -287,7 +290,7 @@ export class SqliteEventStore implements IUsageStore {
               const e = rows[i++]!;
               if (Number(insertStmt.run(...eventParams(e)).changes) === 1) batchFresh.push(e);
               else if (e.source === 'claude-code') {
-                const raised = raiseStmt.run(e.promptTokens, e.completionTokens, e.cacheReadTokens, e.cacheCreationTokens, e.thinkingTokens, e.id);
+                const raised = raiseStmt.run(e.promptTokens, e.completionTokens, e.cacheReadTokens, e.cacheCreationTokens, e.thinkingTokens, e.id, e.surface);
                 batchUpdated += Number(raised.changes);
               }
               if (n % CLOCK_CHECK_ROWS === 0 && this.clock() - start >= this.batchMs) break;

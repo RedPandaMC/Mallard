@@ -5,6 +5,7 @@
 import { UserConfig } from '../domain/types';
 import { deleteQueueFiles } from '../export/ExportQueue';
 import { deleteLegacyConfigFiles } from './ConfigImporter';
+import { deleteLegacyDatabaseFiles } from './legacyDatabase';
 import { ALL_SECRET_KEYS, exportTargetSlots } from './credentials';
 
 export interface WipeDeps {
@@ -41,4 +42,6 @@ export async function wipeAllData(deps: WipeDeps): Promise<void> {
   // A pre-settings config.json, or its `.migrated` backup (which keeps the old
   // alert rules), belongs to the data being wiped.
   deleteLegacyConfigFiles(deps.storageDir);
+  // The old DuckDB file an earlier Mallard left behind holds usage data too.
+  await deleteLegacyDatabaseFiles(deps.storageDir);
 }

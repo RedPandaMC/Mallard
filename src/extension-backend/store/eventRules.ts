@@ -34,10 +34,15 @@ function raised(stored: number | null, incoming: number | null): number | null {
   return incoming !== null && incoming > (stored ?? 0) ? incoming : stored;
 }
 
-/** A Claude row seen again: each token column takes the larger value; everything else stays as first seen. */
+/**
+ * A Claude row seen again: each token column takes the larger value, the message
+ * is agent work if any of its lines called a tool (`agent` is sticky); everything
+ * else stays as first seen.
+ */
 export function mergeClaudeDuplicate(a: RawEvent, b: RawEvent): RawEvent {
   return {
     ...a,
+    surface: a.surface === 'agent' || b.surface === 'agent' ? 'agent' : a.surface,
     promptTokens: raised(a.promptTokens, b.promptTokens),
     completionTokens: raised(a.completionTokens, b.completionTokens),
     cacheReadTokens: Math.max(a.cacheReadTokens, b.cacheReadTokens),

@@ -1,5 +1,5 @@
 /**
- * Orchestrates IngestService → EventReader → UsageSnapshot and emits one
+ * Orchestrates IngestService → store (SnapshotReader) → UsageSnapshot and emits one
  * `onDidChangeSnapshot` stream that the status bar, dashboard, and sidebar
  * all subscribe to.
  */
@@ -30,7 +30,9 @@ import type { IBillingProvider } from '../billing/IBillingProvider';
 import { IngestService } from '../ingest/IngestService';
 import { PricingService } from '../pricing/PricingService';
 import { CurrencyService } from '../pricing/CurrencyService';
-import type { IEventSnapshotReader, SnapshotSourceData } from '../store/EventReader';
+import type { SnapshotSourceData } from '../domain/snapshotSource';
+import type { RecordFilter } from '../store/EventRepository';
+import type { ISnapshotReader } from './SnapshotReader';
 import type { IConfigService } from './ConfigService';
 import { AlertService } from './AlertService';
 import { activeBranch } from '../util/repo';
@@ -113,7 +115,7 @@ export class UsageService implements vscode.Disposable {
   private readonly subs: vscode.Disposable[] = [];
 
   constructor(
-    private readonly reader: IEventSnapshotReader,
+    private readonly reader: ISnapshotReader,
     private readonly pricing: PricingService,
     private readonly ingest: IngestService,
     private readonly userConfig: IConfigService,
@@ -134,6 +136,9 @@ export class UsageService implements vscode.Disposable {
         this.scheduleTimer();
         this.background('recompute after config change', this.compute());
       }),
+      // Rows are stored unpriced: a new price feed or multiplier table reprices
+      // all of history, so show it as soon as it lands.
+      pricing.onDidChange(() => this.background('recompute after price change', this.compute())),
     );
   }
 
@@ -256,7 +261,7 @@ export class UsageService implements vscode.Disposable {
 
   /**
    * Billing rides its own cadence: merge into the cached data and re-emit —
-   * no DuckDB read, no chart rebuild, no metric export. Before the first
+   * no store read, no chart rebuild, no metric export. Before the first
    * compute there is nothing to merge into, so fall back to a full compute
    * (assembleSnapshot folds this.billing in).
    */
@@ -316,20 +321,17 @@ export class UsageService implements vscode.Disposable {
     const fxRates = this.currency.currentRates();
     const fxRate = displayCurrency !== 'USD' ? (fxRates[displayCurrency] ?? 1) : 1;
 
-    // Both read paths return the same SnapshotSourceData shape: the fast path
-    // reads the pre-materialized snap_* tables, the filtered path pushes all
-    // aggregation into DuckDB. Only the filtered path computes isIncremental
-    // (partial dashboard updates only make sense while filtering).
+    // One read path for every filter. No filter reads all of history; a filter
+    // without a range gets the last 365 days (so a model filter does not drag
+    // the whole store through the read). Only a filtered snapshot computes
+    // isIncremental (partial dashboard updates only make sense while filtering).
     const filter = withResolvedRange(this.filter, now);
     const filtered = !isEmptyFilter(filter);
-    const dataPromise = filtered
-      ? this.reader.readFilteredSnapshot({
-          ...filter,
-          range: filter.range ?? { start: startOf(now - 365 * DAY_MS, 'day'), end: now + DAY_MS },
-        })
-      : this.reader.readSnapshotCache();
+    const recordFilter: RecordFilter = filtered
+      ? { ...filter, range: filter.range ?? { start: startOf(now - 365 * DAY_MS, 'day'), end: now + DAY_MS } }
+      : {};
     const [data, currentBranchCredits] = await Promise.all([
-      dataPromise,
+      this.reader.read(recordFilter, now),
       branch ? this.reader.creditsByBranch(branch) : Promise.resolve(0),
     ]);
 

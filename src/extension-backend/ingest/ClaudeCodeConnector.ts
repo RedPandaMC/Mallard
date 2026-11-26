@@ -1,19 +1,14 @@
 /* c8 ignore next */
 import * as path from 'path';
+import type { RawEvent } from '../domain/contracts';
 import { ParseContext } from './otelParse';
 import { locateClaudeCodeLogDirs } from './locate';
-import { CLAUDE_FALLBACK_TOKEN_PRICES, priceTokens, resolveMultiplier } from '../domain/pricing';
-import { Surface, UsageEvent } from '../domain/types';
-import { PricingService } from '../pricing/PricingService';
-import { DuckDBFileReader } from '../store/DuckDBFileReader';
-import type { IMetaStore as MetaStore } from '../store/MetaStore';
+import { Surface } from '../domain/types';
+import { mergeClaudeDuplicate } from '../store/eventRules';
 import { BaseFileConnector } from './BaseFileConnector';
-import {
-  AnyRecord,
-  num,
-  parseTimestamp,
-  TokenBreakdown,
-} from './connectorUtils';
+import type { IngestSink } from './BaseFileConnector';
+import { AnyRecord, num, parseTimestamp } from './connectorUtils';
+import { needlePrefilter } from './ndjsonTail';
 import type { ConnectorCapabilities } from './LogConnector';
 import type { IWorkspaceFolderMatcher } from './WorkspaceFolderMatcher';
 import type { IFsWatcher } from './IFsWatcher';
@@ -22,14 +17,12 @@ import type { Logger } from '../util/logger';
 /** Model id Claude Code writes for locally generated (non-API) assistant lines. */
 const SYNTHETIC_MODEL = '<synthetic>';
 
+/** Only lines that carry usage can produce a row: everything else is skipped before it is parsed. */
+const USAGE_LINE = needlePrefilter('"usage"');
+
 /** True when an assistant message's content blocks include a tool call. */
 function hasToolUse(content: unknown): boolean {
-  let blocks = content;
-  // DuckDB types a heterogeneous `content` column (text vs block arrays) as JSON.
-  if (typeof blocks === 'string' && blocks.trimStart().startsWith('[')) {
-    try { blocks = JSON.parse(blocks) as unknown; } catch { return false; }
-  }
-  return Array.isArray(blocks) && blocks.some(
+  return Array.isArray(content) && content.some(
     (b) => typeof b === 'object' && b !== null && (b as AnyRecord)['type'] === 'tool_use',
   );
 }
@@ -46,14 +39,16 @@ export class ClaudeCodeConnector extends BaseFileConnector {
   };
 
   constructor(
-    pricing: PricingService,
-    meta: MetaStore,
-    fileReader: DuckDBFileReader,
+    sink: IngestSink,
     private readonly folderMatcher: IWorkspaceFolderMatcher,
     fsWatcher?: IFsWatcher,
     logger?: Logger,
   ) {
-    super(pricing, meta, fileReader, fsWatcher, logger);
+    super(sink, fsWatcher, logger);
+  }
+
+  protected override linePrefilter(): (line: Buffer) => boolean {
+    return USAGE_LINE;
   }
 
   protected async discover(): Promise<{ globs: string[]; allowedRoots: string[]; searchedDirs: string[] }> {
@@ -63,13 +58,12 @@ export class ClaudeCodeConnector extends BaseFileConnector {
 
     /* c8 ignore start */
     this.logPaths = dirs;
-    // Use forward slashes for DuckDB glob compatibility on Windows.
     const globs = dirs.map((d) => path.join(d, '**', '*.jsonl').replace(/\\/g, '/'));
     return { globs, allowedRoots: dirs, searchedDirs: dirs };
     /* c8 ignore stop */
   }
 
-  mapRow(row: AnyRecord, ctx: ParseContext): UsageEvent | null {
+  mapRow(row: AnyRecord, ctx: ParseContext): RawEvent | null {
     if (row['type'] !== 'assistant') return null;
 
     const msg   = (row['message']  as AnyRecord | undefined) ?? row;
@@ -92,17 +86,8 @@ export class ClaudeCodeConnector extends BaseFileConnector {
     const ts            = parseTimestamp({ ...row, ...msg });
     if (ts === undefined) return null;
 
-    const tokens: TokenBreakdown = {
-      ...(prompt        !== undefined ? { prompt }        : {}),
-      ...(completion    !== undefined ? { completion }    : {}),
-      ...(cacheCreation !== undefined ? { cacheCreation } : {}),
-      ...(cacheRead     !== undefined ? { cacheRead }     : {}),
-      ...(thinking      !== undefined ? { thinking }      : {}),
-    };
     // A line that used no tokens in any category has nothing to count.
-    if (Object.values(tokens).every((n) => n === 0)) return null;
-
-    const priced = this.price(model, tokens, ctx);
+    if ([prompt, completion, cacheCreation, cacheRead, thinking].every((n) => n === undefined || n === 0)) return null;
 
     // Surface comes from the line itself: sub-agent (sidechain) turns and turns
     // that call tools are agent work, plain replies are chat. An explicit
@@ -153,84 +138,28 @@ export class ClaudeCodeConnector extends BaseFileConnector {
       ts,
       modelId: model,
       surface,
-      source:  'claude-code',
-      ...(prompt        !== undefined ? { promptTokens:        prompt }        : {}),
-      ...(completion    !== undefined ? { completionTokens:    completion }    : {}),
-      ...(cacheCreation !== undefined ? { cacheCreationTokens: cacheCreation } : {}),
-      ...(cacheRead     !== undefined ? { cacheReadTokens:     cacheRead }     : {}),
-      ...(thinking      !== undefined ? { thinkingTokens:      thinking }      : {}),
-      credits: priced.credits,
-      cost: priced.cost,
-      estimated: true,
-      ...(repo        !== undefined ? { repo }        : {}),
-      ...(attribution !== undefined ? { attribution } : {}),
-      ...(branch      !== undefined ? { branch }      : {}),
-      ...(language    !== undefined ? { language }    : {}),
-      ...(priced.costByCategory !== undefined ? { costByCategory: priced.costByCategory } : {}),
+      source: 'claude-code',
+      repo: repo ?? null,
+      branch: branch ?? null,
+      attribution: attribution ?? null,
+      language: language ?? null,
+      requests: 1,
+      promptTokens: prompt ?? null,
+      completionTokens: completion ?? null,
+      cacheReadTokens: cacheRead ?? 0,
+      cacheCreationTokens: cacheCreation ?? 0,
+      thinkingTokens: thinking ?? 0,
     };
   }
 
   /**
-   * Cost for a message: exact per-token pricing when the price feed knows the
-   * model, else an estimate from the bundled Claude list prices — never the
-   * Copilot credit multiplier, which has nothing to do with what Anthropic
-   * bills. Models with neither cost 0. `credits` stays the Copilot-equivalent
-   * weight behind the credits metric. All Claude Code costs are log-derived,
-   * hence `estimated`.
+   * Collapse two lines of one streamed message: usage only grows as the stream
+   * progresses, so each token column keeps its maximum (the store's own rule,
+   * shared so the batch and the store agree), the message is agent work if any
+   * of its lines called a tool, and it happened at its latest line.
    */
-  private price(
-    model: string,
-    tokens: TokenBreakdown,
-    ctx: ParseContext,
-  ): { credits: number; cost: number; costByCategory?: UsageEvent['costByCategory'] } {
-    const credits = resolveMultiplier(model, undefined, ctx.manifest);
-    const tokenCost =
-      priceTokens(model, tokens, ctx.tokenPrices) ??
-      priceTokens(model, tokens, CLAUDE_FALLBACK_TOKEN_PRICES);
-    const byCategory = tokenCost?.byCategory;
-    return {
-      credits,
-      cost: tokenCost?.total ?? 0,
-      ...(byCategory && Object.keys(byCategory).length > 0 ? { costByCategory: byCategory } : {}),
-    };
-  }
-
-  /**
-   * Collapse two lines of one streamed message. Usage only grows as the stream
-   * progresses, so keep the per-field maximum and re-price from it. The message
-   * is agent work if any of its lines called a tool.
-   */
-  protected override mergeDuplicate(kept: UsageEvent, incoming: UsageEvent, ctx: ParseContext): UsageEvent {
-    const max = (a?: number, b?: number): number | undefined =>
-      a === undefined ? b : b === undefined ? a : Math.max(a, b);
-    const prompt        = max(kept.promptTokens,        incoming.promptTokens);
-    const completion    = max(kept.completionTokens,    incoming.completionTokens);
-    const cacheCreation = max(kept.cacheCreationTokens, incoming.cacheCreationTokens);
-    const cacheRead     = max(kept.cacheReadTokens,     incoming.cacheReadTokens);
-    const thinking      = max(kept.thinkingTokens,      incoming.thinkingTokens);
-    const tokens: TokenBreakdown = {
-      ...(prompt        !== undefined ? { prompt }        : {}),
-      ...(completion    !== undefined ? { completion }    : {}),
-      ...(cacheCreation !== undefined ? { cacheCreation } : {}),
-      ...(cacheRead     !== undefined ? { cacheRead }     : {}),
-      ...(thinking      !== undefined ? { thinking }      : {}),
-    };
-    const priced = this.price(kept.modelId, tokens, ctx);
-    const merged: UsageEvent = {
-      ...kept,
-      ts: Math.max(kept.ts, incoming.ts),
-      surface: kept.surface === 'agent' || incoming.surface === 'agent' ? 'agent' : kept.surface,
-      ...(prompt        !== undefined ? { promptTokens:        prompt }        : {}),
-      ...(completion    !== undefined ? { completionTokens:    completion }    : {}),
-      ...(cacheCreation !== undefined ? { cacheCreationTokens: cacheCreation } : {}),
-      ...(cacheRead     !== undefined ? { cacheReadTokens:     cacheRead }     : {}),
-      ...(thinking      !== undefined ? { thinkingTokens:      thinking }      : {}),
-      credits: priced.credits,
-      cost: priced.cost,
-    };
-    if (priced.costByCategory !== undefined) merged.costByCategory = priced.costByCategory;
-    else delete merged.costByCategory;
-    return merged;
+  protected override mergeDuplicate(kept: RawEvent, incoming: RawEvent): RawEvent {
+    return { ...mergeClaudeDuplicate(kept, incoming), ts: Math.max(kept.ts, incoming.ts) };
   }
   /* c8 ignore next */
 }

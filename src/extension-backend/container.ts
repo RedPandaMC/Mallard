@@ -21,7 +21,7 @@ import { ConnectorSetupGate } from './ingest/ConnectorSetupGate';
 import type { IngestService } from './ingest/IngestService';
 import { initRepoAttribution } from './ingest/repoResolver';
 import type { PricingService } from './pricing/PricingService';
-import type { EventStore } from './store/EventStore';
+import type { IUsageStore } from './domain/contracts';
 import { wireAlerts } from './wiring/wireAlerts';
 import { wireConfig } from './wiring/wireConfig';
 import { wireExport } from './wiring/wireExport';
@@ -33,7 +33,7 @@ import type { WiringScope } from './wiring/scope';
 
 export interface Container {
   usage: UsageService;
-  store: EventStore;
+  store: IUsageStore;
   userConfig: ConfigService;
   /** Fires the alerts; also the owner of the velocity history the restriction rules read. */
   alerts: AlertService;
@@ -62,13 +62,13 @@ async function assembleContainer(scope: WiringScope): Promise<Container> {
   const bundledManifest = await loadBundledManifest(context);
   const cfg = readConfig();
 
-  const { pricing, currency, store, ingest, activeConnectors } = await wireStore(scope, {
+  const { pricing, currency, store, tap, ingest, activeConnectors } = await wireStore(scope, {
     cfg,
     bundledManifest,
     enabledConnectors: new Set(cfg.enabledConnectors),
   });
   const { userConfig, layout, githubSession, github, imported } = await wireConfig(scope, { pricing });
-  const { exporter } = await wireExport(scope, { cfg, userConfig, store });
+  const { exporter } = await wireExport(scope, { cfg, userConfig, tap, pricing });
   const { alerts } = await wireAlerts(scope, { userConfig, imported });
   const { usage, refreshUsage } = wireUsage(scope, {
     store, pricing, ingest, userConfig, currency, github, alerts,
@@ -89,13 +89,15 @@ async function assembleContainer(scope: WiringScope): Promise<Container> {
     { dispose: () => pricing.dispose() },
     { dispose: () => currency.dispose() },
     { dispose: () => githubSession.dispose() },
-    { dispose: () => store.dispose() },
     userConfig,
     layout,
     usage,
     restriction,
     { dispose: () => exporter.close() },
     setupGate,
+    // Last: everything that reads or writes the store has stopped by now
+    // (`deactivate` awaits the close this starts).
+    { dispose: () => store.dispose() },
   );
 
   return { usage, store, userConfig, alerts, imported, layout, pricing, restriction, ingest, setupGate };

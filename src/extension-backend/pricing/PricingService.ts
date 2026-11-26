@@ -30,9 +30,6 @@ const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 /** A cached token-price sheet older than a day is refreshed but, if the
  * refresh fails (offline), still beats having no per-token prices at all. */
 const TOKEN_PRICES_MAX_STALE_MS = 30 * 24 * 60 * 60 * 1000;
-/** How long the first load waits for the price feed so the first ingest is
- * priced; a slower feed keeps going in the background. */
-const TOKEN_PRICES_FIRST_FETCH_WAIT_MS = 5_000;
 /** pricePerCredit sanity bound (USD); GitHub's is $0.04. */
 const MAX_PRICE_PER_CREDIT = 10;
 
@@ -161,12 +158,15 @@ export class PricingService {
    */
   readonly onDidChange = this._onDidChange.event;
 
+  /** Where the manifest is refreshed from: the `mallard.pricingManifestUrl` setting, or the default when it is blank. */
+  private remoteUrl: string;
+
   constructor(
     private readonly storageDir: string,
     bundled: PricingManifest,
-    private remoteUrl: string = REMOTE_URL,
-    private readonly firstFetchWaitMs: number = TOKEN_PRICES_FIRST_FETCH_WAIT_MS,
+    remoteUrl: string = REMOTE_URL,
   ) {
+    this.remoteUrl = remoteUrl.trim() || REMOTE_URL;
     this.manifest = bundled;
     this.bundled = bundled;
     this.announced = this.version;
@@ -219,13 +219,6 @@ export class PricingService {
     this._onDidChange.fire(version);
   }
 
-  allPrices(): ReadonlyArray<{ modelId: string; multiplier: number }> {
-    return Object.entries(this.manifest.models ?? {}).map(([modelId, multiplier]) => ({
-      modelId,
-      multiplier: typeof multiplier === 'number' ? multiplier : 1,
-    }));
-  }
-
   async load(): Promise<void> {
     const cached = await this.loadCached();
     if (cached && !isOlder(cached, this.bundled)) {
@@ -235,36 +228,22 @@ export class PricingService {
     if (cachedTokenPrices) {
       this.tokenPrices_ = cachedTokenPrices.prices;
     }
-    // The manifest refresh stays non-blocking.
+    // Neither refresh blocks start-up. Rows are stored unpriced and priced when
+    // they are read, so a feed that lands after the first ingest simply reprices
+    // history (see onDidChange); a stale cache (<= 30 days) is in place meanwhile
+    // and survives a failed refresh.
     void this.tryRemoteRefresh();
-    // Per-token prices gate Claude Code costing, and ingest starts right after
-    // load(): without a price table the first ingest would permanently store
-    // rows priced by the fallback (inserts never update). So wait briefly for
-    // the first fetch when there is no fresh cache; a stale cache (<= 30 days)
-    // is already in place and survives a failed refresh.
-    if (!cachedTokenPrices || cachedTokenPrices.ageMs >= REFRESH_INTERVAL_MS) {
-      await this.withTimeout(this.tryTokenPricesRefresh(), this.firstFetchWaitMs);
-    }
+    if (!cachedTokenPrices || cachedTokenPrices.ageMs >= REFRESH_INTERVAL_MS) void this.tryTokenPricesRefresh();
     this.notifyIfChanged();
-  }
-
-  /** Resolve when `p` settles or after `ms`, whichever is first (never rejects). */
-  private withTimeout(p: Promise<void>, ms: number): Promise<void> {
-    return new Promise((resolve) => {
-      const timer = setTimeout(resolve, ms);
-      void p.finally(() => {
-        clearTimeout(timer);
-        resolve();
-      });
-    });
   }
 
   /**
    * Apply a changed `mallard.pricingManifestUrl` without a reload: later
-   * refreshes use the new location, and one runs now ('' turns remote refresh off).
+   * refreshes use the new location, and one runs now. A blank setting means the
+   * default location.
    */
   setRemoteUrl(url: string): void {
-    this.remoteUrl = url;
+    this.remoteUrl = url.trim() || REMOTE_URL;
     void this.tryRemoteRefresh();
   }
 
@@ -309,7 +288,6 @@ export class PricingService {
   }
 
   private async tryRemoteRefresh(): Promise<void> {
-    if (!this.remoteUrl) return;
     try {
       const fetched = await fetchManifest(this.remoteUrl);
       // Never let an older remote copy downgrade the manifest shipped with

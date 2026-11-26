@@ -9,7 +9,6 @@
  */
 import type { PricingSnapshot } from './contracts';
 import type { CostCategory, SourceKind } from './types';
-import { splitCostSimple } from '../ingest/connectorUtils';
 
 export interface PricingManifest {
   version: number;
@@ -60,6 +59,24 @@ export const CLAUDE_FALLBACK_TOKEN_PRICES: TokenPrices = {
   'claude-haiku-3.5': listPrice(0.8, 4),
   'claude-haiku': listPrice(1, 5),
 };
+
+/**
+ * Split a 2-category cost proportionally between input and output tokens.
+ * Used where only prompt + completion tokens are available (Copilot).
+ */
+export function splitCostSimple(
+  cost: number,
+  promptTokens: number,
+  totalTokens: number,
+): Partial<Record<CostCategory, number>> {
+  if (totalTokens === 0) return {};
+  const out: Partial<Record<CostCategory, number>> = {};
+  const inputCost = (cost * promptTokens) / totalTokens;
+  if (inputCost > 0) out.input = inputCost;
+  const outputCost = cost - inputCost;
+  if (outputCost > 0) out.output = outputCost;
+  return out;
+}
 
 export interface PricingConfig {
   pricePerCredit: number;

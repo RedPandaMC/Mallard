@@ -9,7 +9,8 @@ import type { IBillingProvider } from '../billing/IBillingProvider';
 import type { IngestService } from '../ingest/IngestService';
 import type { CurrencyService } from '../pricing/CurrencyService';
 import type { PricingService } from '../pricing/PricingService';
-import type { EventStore } from '../store/EventStore';
+import { SnapshotReader } from '../app/SnapshotReader';
+import type { SnapshotReaderStore } from '../app/SnapshotReader';
 import { defaultLogger, Logger } from '../util/logger';
 import { defaultVscodeHost } from '../util/vscodeHost';
 import type { WiringScope } from './scope';
@@ -21,7 +22,7 @@ export interface UsageWiring {
 }
 
 export interface UsageWiringDeps {
-  store: Pick<EventStore, 'reader'>;
+  store: SnapshotReaderStore;
   pricing: PricingService;
   ingest: IngestService;
   userConfig: IConfigService;
@@ -35,7 +36,7 @@ export function wireUsage(scope: WiringScope, deps: UsageWiringDeps): UsageWirin
   const { store, pricing, ingest, userConfig, currency, github, alerts, logger = defaultLogger } = deps;
 
   const usage = new UsageService(
-    store.reader, pricing, ingest, userConfig, currency, github, defaultVscodeHost, logger, alerts,
+    new SnapshotReader(store, pricing), pricing, ingest, userConfig, currency, github, defaultVscodeHost, logger, alerts,
   );
   scope.started.push(() => usage.dispose());
 

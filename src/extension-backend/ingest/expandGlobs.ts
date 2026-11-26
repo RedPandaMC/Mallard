@@ -1,0 +1,66 @@
+/**
+ * Expands the connectors' file patterns without a glob library. Supported
+ * shapes (all the connectors build): a literal path, `<dir>/*.ext` and
+ * `<dir>/**` + `/*.ext`; `*` matches within one path segment, a `**` segment
+ * any number of directories (including none). Forward and back slashes both
+ * separate segments. A directory that cannot be read yields nothing.
+ */
+import { promises as fs } from 'fs';
+import * as path from 'path';
+
+function segmentMatcher(segment: string): (name: string) => boolean {
+  if (!segment.includes('*')) return (name) => name === segment;
+  const body = segment.split('*').map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/\\\\]*');
+  const re = new RegExp(`^${body}$`);
+  return (name) => re.test(name);
+}
+
+async function listDir(dir: string): Promise<Array<{ name: string; isDir: boolean }>> {
+  try {
+    return (await fs.readdir(dir, { withFileTypes: true })).map((e) => ({ name: e.name, isDir: e.isDirectory() }));
+  } catch {
+    return [];
+  }
+}
+
+/** Files below `dir` matching `rest` (the remaining pattern segments). */
+async function walk(dir: string, rest: string[], out: string[]): Promise<void> {
+  const [head, ...tail] = rest;
+  if (head === undefined) return;
+  const entries = await listDir(dir);
+  if (head === '**') {
+    // Zero directories deep, then one level down at a time.
+    await walk(dir, tail, out);
+    for (const e of entries) if (e.isDir) await walk(path.join(dir, e.name), rest, out);
+    return;
+  }
+  const matches = segmentMatcher(head);
+  for (const e of entries) {
+    if (!matches(e.name)) continue;
+    if (tail.length === 0) {
+      if (!e.isDir) out.push(path.join(dir, e.name));
+    } else if (e.isDir) {
+      await walk(path.join(dir, e.name), tail, out);
+    }
+  }
+}
+
+/** The files matching any of `globs`, sorted and de-duplicated. */
+export async function expandGlobs(globs: readonly string[]): Promise<string[]> {
+  const found = new Set<string>();
+  for (const glob of globs) {
+    const segments = glob.split(/[\\/]/);
+    const firstWild = segments.findIndex((s) => s.includes('*'));
+    if (firstWild < 0) {
+      found.add(glob);
+      continue;
+    }
+    // An absolute path keeps its root: the empty first segment of '/a/b' joins back to '/a/b', 'C:' needs its slash.
+    const joined = segments.slice(0, firstWild).join('/');
+    const base = /^[A-Za-z]:$/.test(joined) ? `${joined}/` : joined || (segments[0] === '' ? '/' : '.');
+    const files: string[] = [];
+    await walk(base, segments.slice(firstWild), files);
+    for (const f of files) found.add(f);
+  }
+  return [...found].sort();
+}

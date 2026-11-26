@@ -6,12 +6,13 @@
 import { MallardConfig, readConfig as readSettings } from '../config';
 import { isExportSecretKey } from '../app/credentials';
 import { IConfigService, watchValue } from '../app/ConfigService';
-import type { UsageEvent } from '../domain/types';
+import type { PricingSnapshot, RawEvent } from '../domain/contracts';
 import { AuthProvider } from '../export/AuthProvider';
 import { ExporterRebuilder } from '../export/ExporterRebuilder';
 import type { Exporter } from '../export/MetricExporter';
 import { buildStreamBatch, chunkEvents } from '../export/payload';
 import { defaultLogger, Logger } from '../util/logger';
+import type { InsertTap } from './ingestSink';
 import type { WiringScope } from './scope';
 
 export interface ExportWiring {
@@ -25,13 +26,15 @@ export interface ExportWiringDeps {
   /** Settings as they are NOW, used by every rebuild. */
   readConfig?: () => MallardConfig;
   userConfig: Pick<IConfigService, 'get' | 'onDidChange'>;
-  /** The store whose ingest callback receives the stream; only `writer.onInserted` is set. */
-  store: { writer: { onInserted?: (events: UsageEvent[]) => void } };
+  /** The ingest tap whose `onFresh` receives the stream. */
+  tap: InsertTap;
+  /** Prices the stream at send time. */
+  pricing: { snapshot(): PricingSnapshot };
 }
 
 export async function wireExport(scope: WiringScope, deps: ExportWiringDeps): Promise<ExportWiring> {
   const { context, started } = scope;
-  const { cfg, userConfig, store, readConfig = readSettings } = deps;
+  const { cfg, userConfig, tap, pricing, readConfig = readSettings } = deps;
 
   // Extra webhook/MQTT targets from the settings fan the export out to
   // multiple destinations.
@@ -60,27 +63,29 @@ export async function wireExport(scope: WiringScope, deps: ExportWiringDeps): Pr
     }),
   );
 
-  // The streaming pipeline: every batch of freshly ingested (deduped) events
-  // is priced/labeled already — chunk it and hand it to the exporter, which
-  // owns durable retry. Fire-and-forget; ingest never blocks on the network.
-  store.writer.onInserted = streamInsertedEvents(() => exporter.current);
+  // The streaming pipeline: every batch of freshly ingested (deduped) rows is
+  // labeled already and priced here — chunk it and hand it to the exporter,
+  // which owns durable retry. Fire-and-forget; ingest never blocks on the network.
+  tap.onFresh = streamInsertedEvents(() => exporter.current, () => pricing.snapshot());
 
   return { exporter };
 }
 
 /**
- * The ingest callback: chunks a batch of fresh events (oldest first) and sends
+ * The ingest callback: chunks a batch of fresh rows (oldest first) and sends
  * each chunk to the exporter, read per chunk so a rebuild mid-batch takes effect
- * immediately. Never throws or blocks the caller; a failure is logged.
+ * immediately, priced with the prices of that moment. Never throws or blocks the
+ * caller; a failure is logged.
  */
 export function streamInsertedEvents(
   getExporter: () => Exporter,
+  getPricing: () => PricingSnapshot,
   logger: Logger = defaultLogger,
-): (events: UsageEvent[]) => void {
+): (events: RawEvent[]) => void {
   return (events) => {
     void (async () => {
       for (const chunk of chunkEvents(events)) {
-        await getExporter().export(buildStreamBatch(chunk));
+        await getExporter().export(buildStreamBatch(chunk, getPricing()));
       }
     })().catch((err: unknown) => logger.error('export', 'event stream export failed', err));
   };

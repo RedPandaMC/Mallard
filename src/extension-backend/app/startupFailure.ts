@@ -3,7 +3,7 @@
  * leaves every contributed command "not found" and the sidebar blank, with no
  * way out. Instead each contributed command reports the startup error with a
  * way to see the log or reset the local database (the usual culprit is a
- * corrupt or locked events.duckdb), and the sidebar explains itself.
+ * corrupt or locked events.sqlite), and the sidebar explains itself.
  */
 import { promises as fs } from 'fs';
 import * as path from 'path';
@@ -11,8 +11,8 @@ import * as vscode from 'vscode';
 import { SidebarView } from '../ui/SidebarView';
 import { defaultLogger } from '../util/logger';
 
-/** The DuckDB database file and its write-ahead log. */
-const DATABASE_FILES = ['events.duckdb', 'events.duckdb.wal'];
+/** The SQLite database file with its write-ahead log and shared-memory index. */
+const DATABASE_FILES = ['events.sqlite', 'events.sqlite-wal', 'events.sqlite-shm'];
 
 const SHOW_OUTPUT = 'Show Output';
 const RESET_DATA = 'Reset Mallard Data…';
@@ -84,7 +84,7 @@ export function registerStartupFailure(
 
   const reset = async (): Promise<void> => {
     const ok = await vscode.window.showWarningMessage(
-      'Delete Mallard\'s local usage database (events.duckdb)? Your settings and config.json are kept; ' +
+      'Delete Mallard\'s local usage database (events.sqlite)? Your settings and config.json are kept; ' +
         'usage is re-read from the connector logs after the window reloads.',
       { modal: true },
       CONFIRM_RESET,

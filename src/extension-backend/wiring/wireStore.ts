@@ -2,11 +2,14 @@
  * Wires the data layer: pricing and FX feeds, the event store (+ its hourly
  * compaction) and the log connectors feeding it through the ingest service.
  * Construction order matters and is preserved from the original container:
- * pricing/FX load before the store opens, the store receives the current
- * prices, then the connectors are built over it.
+ * pricing/FX load before the store opens, then the connectors are built over it.
+ *
+ * Rows are stored unpriced and priced when read, so the store never sees prices.
  */
 import * as vscode from 'vscode';
 import { MallardConfig, readCopilotOtel } from '../config';
+import { handleLegacyDatabase } from '../app/legacyDatabase';
+import type { IUsageStore } from '../domain/contracts';
 import type { PricingManifest } from '../domain/pricing';
 import { ClaudeCodeConnector } from '../ingest/ClaudeCodeConnector';
 import { ConnectorRegistry } from '../ingest/ConnectorRegistry';
@@ -17,7 +20,10 @@ import type { LogConnector } from '../ingest/LogConnector';
 import { WorkspaceFolderMatcher } from '../ingest/WorkspaceFolderMatcher';
 import { CurrencyService } from '../pricing/CurrencyService';
 import { PricingService } from '../pricing/PricingService';
-import { EventStore } from '../store/EventStore';
+import { openEventStore } from '../store/openEventStore';
+import { defaultLogger, Logger } from '../util/logger';
+import { createIngestSink } from './ingestSink';
+import type { InsertTap } from './ingestSink';
 import type { WiringScope } from './scope';
 
 /** How often the store rolls old raw events up into daily aggregates. */
@@ -26,7 +32,9 @@ export const COMPACT_INTERVAL_MS = 60 * 60 * 1000;
 export interface StoreWiring {
   pricing: PricingService;
   currency: CurrencyService;
-  store: EventStore;
+  store: IUsageStore;
+  /** Set `onFresh` to receive every row an ingest stores for the first time (the metric export). */
+  tap: InsertTap;
   ingest: IngestService;
   /** Every connector Mallard knows, enabled or not. */
   allConnectors: LogConnector[];
@@ -40,13 +48,14 @@ export interface StoreWiringDeps {
   bundledManifest: PricingManifest;
   /** Ids of the connectors the user has enabled. */
   enabledConnectors: ReadonlySet<string>;
+  logger?: Logger;
 }
 
 export async function wireStore(scope: WiringScope, deps: StoreWiringDeps): Promise<StoreWiring> {
   const { context, storageDir, started } = scope;
-  const { cfg, bundledManifest, enabledConnectors } = deps;
+  const { cfg, bundledManifest, enabledConnectors, logger = defaultLogger } = deps;
 
-  const pricing = new PricingService(storageDir, bundledManifest, cfg.pricingManifestUrl || '');
+  const pricing = new PricingService(storageDir, bundledManifest, cfg.pricingManifestUrl);
   const currency = new CurrencyService(storageDir);
   started.push(() => pricing.dispose(), () => currency.dispose());
   // Independent (pricing feed vs FX feed) — load their local caches in parallel
@@ -55,25 +64,25 @@ export async function wireStore(scope: WiringScope, deps: StoreWiringDeps): Prom
   pricing.startDailyRefresh();
   currency.startDailyRefresh();
 
-  const store = await EventStore.open(storageDir, cfg.dataRetentionDays);
+  const { store, unavailable } = await openEventStore(storageDir, { retentionDays: cfg.dataRetentionDays, logger });
   started.push(() => store.dispose());
-  await store.writer.setPrices(pricing.allPrices());
+  if (unavailable) {
+    // Mallard keeps working on an in-memory store; say once why history will not persist.
+    logger.warn('store', unavailable.message);
+    void vscode.window.showWarningMessage(`Mallard: ${unavailable.message}`);
+  } else {
+    // The old DuckDB file is not read any more: keep it for one start, drop it on the next.
+    await handleLegacyDatabase({ storageDir, globalState: context.globalState, logger }).catch((err: unknown) =>
+      logger.warn('legacy', 'could not handle the old events.duckdb', err),
+    );
+  }
 
-  context.subscriptions.push(scheduleCompaction(store));
+  context.subscriptions.push(scheduleCompaction(store, COMPACT_INTERVAL_MS, logger));
 
-  const copilot = new CopilotConnector(
-    pricing,
-    store.meta,
-    store.fileReader,
-    () => readCopilotOtel(),
-    [new CopilotOtelRequirement()],
-  );
-  const claudeCode = new ClaudeCodeConnector(
-    pricing,
-    store.meta,
-    store.fileReader,
-    new WorkspaceFolderMatcher(() => vscode.workspace.workspaceFolders),
-  );
+  const tap: InsertTap = {};
+  const sink = createIngestSink(store, tap, logger);
+  const copilot = new CopilotConnector(sink, () => readCopilotOtel(), [new CopilotOtelRequirement()]);
+  const claudeCode = new ClaudeCodeConnector(sink, new WorkspaceFolderMatcher(() => vscode.workspace.workspaceFolders));
 
   // Every connector exposes a canonical `.id`; enable/label off that so adding a
   // new usage source is one entry in this list, not four hardcoded id checks.
@@ -83,15 +92,18 @@ export async function wireStore(scope: WiringScope, deps: StoreWiringDeps): Prom
   for (const c of activeConnectors) registry.register(c);
   const ingest = new IngestService(registry.build());
 
-  return { pricing, currency, store, ingest, allConnectors, activeConnectors };
+  return { pricing, currency, store, tap, ingest, allConnectors, activeConnectors };
 }
 
-/** Roll old raw events up on a timer; the returned disposable stops it. */
+/** Roll old raw events up on a timer; the returned disposable stops it. A failed run is logged, never thrown. */
 export function scheduleCompaction(
-  store: Pick<EventStore, 'compact'>,
+  store: Pick<IUsageStore, 'compact'>,
   intervalMs: number = COMPACT_INTERVAL_MS,
+  logger: Logger = defaultLogger,
 ): vscode.Disposable {
-  const handle = setInterval(() => { void store.compact(); }, intervalMs);
+  const handle = setInterval(() => {
+    store.compact().catch((err: unknown) => logger.error('store', 'compaction failed', err));
+  }, intervalMs);
   return { dispose: () => clearInterval(handle) };
 }
 

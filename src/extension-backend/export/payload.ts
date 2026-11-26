@@ -1,9 +1,10 @@
 /* c8 ignore next */
 /**
  * The streaming wire format: one payload per batch of freshly ingested
- * usage events. All extraction, pricing, and labeling happens on-device
- * (connectors + PricingService); the server receives finished
- * business-valuable records and only has to store them.
+ * usage events. Extraction and labeling happen on-device when a log line is
+ * read (connectors); pricing happens here, when the batch is built, with the
+ * prices of that moment (rows are stored unpriced). The server receives
+ * finished business-valuable records and only has to store them.
  *
  * This is schema v1 of the streaming protocol — the earlier state-snapshot
  * payloads were deleted with it, there is exactly one wire version.
@@ -14,7 +15,10 @@
  * is a one-way SHA-256 hash of VS Code's machineId; event ids embed only
  * hashed file keys and span/uuid fragments.
  */
-import type { RepoAttribution, SourceKind, UsageEvent } from '../domain/types';
+import type { PricingSnapshot, RawEvent } from '../domain/contracts';
+import { createPricer } from '../domain/pricing';
+import type { PricedUsage, UsageCost } from '../domain/pricing';
+import type { RepoAttribution, SourceKind } from '../domain/types';
 import type { MetricSerializer } from './MetricExporter';
 import { hashMachineId } from '../util/machineId';
 
@@ -66,46 +70,63 @@ export interface StreamBatch {
  *  batches instead of one payload that blows the server's 64 KB body limit. */
 export const STREAM_BATCH_MAX_EVENTS = 100;
 
-export function toStreamEvent(e: UsageEvent): StreamEvent {
+/**
+ * The wire event of a stored row, priced with `pricing` (pass `price`, a pricer
+ * built once with {@link createPricer}, when converting many rows).
+ * Token fields appear only when the row has something to say: prompt and
+ * completion tokens when reported (a known 0 is sent), thinking tokens when
+ * above 0, and the two cache counts together when either is above 0 (Claude
+ * Code reports them as a pair).
+ */
+export function toStreamEvent(
+  e: RawEvent,
+  pricing: PricingSnapshot,
+  price: (u: PricedUsage) => UsageCost = createPricer(pricing),
+): StreamEvent {
+  const cost = price(e);
+  const cache = e.cacheReadTokens > 0 || e.cacheCreationTokens > 0;
   return {
     id: e.id,
     ts: e.ts,
     connector: e.source,
     model: e.modelId,
     surface: e.surface,
-    credits: e.credits,
-    cost_usd: e.cost,
-    estimated: e.estimated,
-    ...(e.promptTokens !== undefined ? { prompt_tokens: e.promptTokens } : {}),
-    ...(e.completionTokens !== undefined ? { completion_tokens: e.completionTokens } : {}),
-    ...(e.cacheCreationTokens !== undefined ? { cache_creation_tokens: e.cacheCreationTokens } : {}),
-    ...(e.cacheReadTokens !== undefined ? { cache_read_tokens: e.cacheReadTokens } : {}),
-    ...(e.thinkingTokens !== undefined ? { thinking_tokens: e.thinkingTokens } : {}),
-    ...(e.costByCategory !== undefined ? { cost_by_category: { ...e.costByCategory } } : {}),
-    ...(e.language !== undefined ? { language: e.language } : {}),
-    ...(e.repo !== undefined ? { repo: e.repo } : {}),
-    ...(e.branch !== undefined ? { branch: e.branch } : {}),
-    ...(e.attribution !== undefined ? { attribution: e.attribution } : {}),
+    credits: cost.credits,
+    cost_usd: cost.cost,
+    estimated: true,
+    ...(e.promptTokens !== null ? { prompt_tokens: e.promptTokens } : {}),
+    ...(e.completionTokens !== null ? { completion_tokens: e.completionTokens } : {}),
+    ...(cache ? { cache_creation_tokens: e.cacheCreationTokens, cache_read_tokens: e.cacheReadTokens } : {}),
+    ...(e.thinkingTokens > 0 ? { thinking_tokens: e.thinkingTokens } : {}),
+    ...(cost.costByCategory !== undefined ? { cost_by_category: { ...cost.costByCategory } as Record<string, number> } : {}),
+    ...(e.language !== null ? { language: e.language } : {}),
+    ...(e.repo !== null ? { repo: e.repo } : {}),
+    ...(e.branch !== null ? { branch: e.branch } : {}),
+    ...(e.attribution !== null ? { attribution: e.attribution } : {}),
   };
 }
 
-export function buildStreamBatch(events: readonly UsageEvent[]): StreamBatch {
+/** A batch of stored rows as the server receives it, priced with `pricing` now. */
+export function buildStreamBatch(events: readonly RawEvent[], pricing: PricingSnapshot): StreamBatch {
+  const price = createPricer(pricing);
+  const sentAt = Date.now();
   return {
     schema_version: 1,
     instance_id: hashMachineId(),
-    sent_at: Date.now(),
-    tz_offset_minutes: -new Date().getTimezoneOffset(),
-    events: events.map(toStreamEvent),
+    sent_at: sentAt,
+    // The offset in force when the batch is sent, not whenever the process reads the clock again.
+    tz_offset_minutes: -new Date(sentAt).getTimezoneOffset(),
+    events: events.map((e) => toStreamEvent(e, pricing, price)),
   };
 }
 
 /** Split a batch of events into wire-sized chunks, oldest first. */
-export function chunkEvents(
-  events: readonly UsageEvent[],
+export function chunkEvents<T extends { ts: number }>(
+  events: readonly T[],
   size = STREAM_BATCH_MAX_EVENTS,
-): UsageEvent[][] {
+): T[][] {
   const sorted = [...events].sort((a, b) => a.ts - b.ts);
-  const out: UsageEvent[][] = [];
+  const out: T[][] = [];
   for (let i = 0; i < sorted.length; i += size) out.push(sorted.slice(i, i + size));
   return out;
 }

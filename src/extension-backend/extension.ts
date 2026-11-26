@@ -21,6 +21,7 @@ import { runOnboardingIfNeeded, showOnboarding } from './onboarding';
 import { FLAG_REMOTE_COPILOT_WARNED, getFlag, setFlag } from './app/EphemeralFlags';
 import { defaultLogger } from './util/logger';
 import { buildReconcileInput } from './wiring/wireRestriction';
+import { exportUsageData } from './export/usageExport';
 
 /**
  * What the extension exposes to other extensions and to the integration
@@ -47,6 +48,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Mallar
     registerStartupFailure(context, msg, output);
     return { status: 'failed', error: msg };
   }
+  activeContainer = container;
   const { usage, restriction, ingest, userConfig } = container;
 
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -177,12 +179,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<Mallar
   return { status: 'ready' };
 }
 
-export function deactivate(): void {
-  // Nothing to do: context.subscriptions (disposed by VS Code before this
-  // runs) already close the DuckDB connection and stop all timers/watchers.
-  // The database and globalState deliberately survive shutdown so usage
-  // history outlives the source logs; the "Prepare for Uninstall" command is
-  // the one and only full-wipe path.
+/** The running container, so `deactivate` can wait for the store to close. */
+let activeContainer: Container | undefined;
+
+export async function deactivate(): Promise<void> {
+  // context.subscriptions (disposed by VS Code before this runs) stop all
+  // timers/watchers and start the store's close; wait for it, so the WAL is
+  // folded into the database file before the host exits. The database and
+  // globalState deliberately survive shutdown so usage history outlives the
+  // source logs; the "Prepare for Uninstall" command is the one and only
+  // full-wipe path.
+  const store = activeContainer?.store;
+  activeContainer = undefined;
+  await store?.close();
 }
 
 function registerCommands(context: vscode.ExtensionContext, c: Container): void {
@@ -227,6 +236,7 @@ function registerCommands(context: vscode.ExtensionContext, c: Container): void 
       'Rebuild',
     );
     if (ok === 'Rebuild') {
+      // Wipes events, meta and every file's read position: the next pass re-reads each log from byte 0.
       await store.clear();
       await usage.refresh();
     }
@@ -308,9 +318,9 @@ function registerCommands(context: vscode.ExtensionContext, c: Container): void 
     });
     if (!saveUri) return;
     const ext = saveUri.fsPath.split('.').pop()?.toLowerCase();
-    const format = ext === 'json' ? 'json' : 'csv';
-    await store.reader.exportTo(saveUri.fsPath, format as 'csv' | 'json');
-    void vscode.window.showInformationMessage(`Mallard: Data exported to ${saveUri.fsPath}`);
+    const format = ext === 'json' ? ('json' as const) : ('csv' as const);
+    const rows = await exportUsageData(saveUri.fsPath, format, store, pricing.snapshot());
+    void vscode.window.showInformationMessage(`Mallard: ${rows} rows exported to ${saveUri.fsPath}`);
   });
 
   reg('mallard.prepareUninstall', async () => {
