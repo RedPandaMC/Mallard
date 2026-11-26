@@ -1,34 +1,27 @@
 import { strict as assert } from 'assert';
 import { ClaudeCodeConnector } from '../../../src/extension-backend/ingest/ClaudeCodeConnector';
+import type { IngestSink } from '../../../src/extension-backend/ingest/BaseFileConnector';
 import { WorkspaceFolderMatcher } from '../../../src/extension-backend/ingest/WorkspaceFolderMatcher';
 import type { IWorkspaceFolderMatcher } from '../../../src/extension-backend/ingest/WorkspaceFolderMatcher';
 import type { ParseContext } from '../../../src/extension-backend/ingest/otelParse';
-import type { PricingService } from '../../../src/extension-backend/pricing/PricingService';
-import type { IMetaStore as MetaStore } from '../../../src/extension-backend/store/MetaStore';
-import type { DuckDBFileReader } from '../../../src/extension-backend/store/DuckDBFileReader';
+import type { RawEvent } from '../../../src/extension-backend/domain/contracts';
 
 const noopMatcher: IWorkspaceFolderMatcher = { resolve: () => undefined };
 
 const now = new Date('2026-01-15T10:00:00.000Z').getTime();
 
+const sink: IngestSink = {
+  insert: async () => ({ fresh: [] }),
+  listIngestState: async () => [],
+  setIngestState: async () => {},
+};
+
 function makeConnector(matcher?: IWorkspaceFolderMatcher): ClaudeCodeConnector {
-  const pricing = { pricePerCredit: 0.04, currentManifest: undefined } as unknown as PricingService;
-  const meta = { get: async () => null, set: async () => {} } as MetaStore;
-  const fileReader = {} as DuckDBFileReader;
-  return new ClaudeCodeConnector(pricing, meta, fileReader, matcher ?? noopMatcher);
+  return new ClaudeCodeConnector(sink, matcher ?? noopMatcher);
 }
-
-function makeConnectorWithHasField(hasFieldResult: boolean): ClaudeCodeConnector {
-  const pricing = { pricePerCredit: 0.04, currentManifest: undefined } as unknown as PricingService;
-  const meta = { get: async () => null, set: async () => {} } as MetaStore;
-  const fileReader = { hasField: async () => hasFieldResult } as unknown as DuckDBFileReader;
-  return new ClaudeCodeConnector(pricing, meta, fileReader, noopMatcher);
-}
-
-type BuildContext = (g: string[], watermarkMs?: number | null) => Promise<ParseContext>;
 
 function makeCtx(overrides?: Partial<ParseContext>): ParseContext {
-  return { pricePerCredit: 0.04, now, ...overrides };
+  return { now, ...overrides };
 }
 
 function makeLine(overrides: Record<string, unknown>) {
@@ -41,14 +34,6 @@ function makeLine(overrides: Record<string, unknown>) {
 }
 
 describe('ClaudeCodeConnector — lifecycle', () => {
-  it('watermarkKey returns "claude-code:watermark"', () => {
-    const connector = makeConnector();
-    assert.equal(
-      (connector as unknown as { watermarkKey: string }).watermarkKey,
-      'claude-code:watermark',
-    );
-  });
-
   it('discover() returns an object with globs/allowedRoots/searchedDirs arrays', async () => {
     const connector = makeConnector();
     const result = await (connector as unknown as {
@@ -59,50 +44,42 @@ describe('ClaudeCodeConnector — lifecycle', () => {
     assert.ok(Array.isArray(result.searchedDirs));
   });
 
-  it('buildContext() sets no global surface — it is derived per row (the old hasField pre-scan never matched)', async () => {
-    for (const hasField of [true, false]) {
-      const connector = makeConnectorWithHasField(hasField);
-      const ctx = await (connector as unknown as { buildContext: BuildContext }).buildContext([]);
-      assert.equal(ctx.surface, undefined);
-    }
+  it('buildContext() sets no global surface (it is derived per row) and no prices', async () => {
+    const connector = makeConnector();
+    const ctx = await (connector as unknown as { buildContext(live: boolean): Promise<ParseContext> }).buildContext(false);
+    assert.equal(ctx.surface, undefined);
+    assert.ok(!('pricePerCredit' in ctx) && !('manifest' in ctx) && !('tokenPrices' in ctx));
   });
 
-  it('buildContext() honours the watermark: liveThresholdMs only exists once one is set', async () => {
+  it('buildContext() opens the live window only for a file that was read before', async () => {
     const connector = makeConnector();
-    const build = (connector as unknown as { buildContext: BuildContext }).buildContext.bind(connector);
-    assert.equal((await build([], null)).liveThresholdMs, undefined, 'backfill pass: nothing is live');
-    const live = await build([], 1_700_000_000_000);
+    const build = (live: boolean) => (connector as unknown as { buildContext(l: boolean): Promise<ParseContext> }).buildContext(live);
+    assert.equal((await build(false)).liveThresholdMs, undefined, 'first read: nothing is live');
+    const live = await build(true);
     assert.ok(live.liveThresholdMs !== undefined && live.liveThresholdMs <= Date.now(), 'steady state: window is open');
+  });
+
+  it('only reads lines that carry usage', () => {
+    const prefilter = (makeConnector() as unknown as { linePrefilter(): (b: Buffer) => boolean }).linePrefilter();
+    assert.equal(prefilter(Buffer.from('{"type":"assistant","message":{"usage":{"input_tokens":1}}}')), true);
+    assert.equal(prefilter(Buffer.from('{"type":"user","message":"hello"}')), false);
   });
 });
 
 describe('ClaudeCodeConnector — folder attribution', () => {
   function makeFolderConnector(folders: Array<{ name: string; fsPath: string }>) {
-    const pricing = { pricePerCredit: 0.04, currentManifest: undefined } as unknown as PricingService;
-    const meta = { get: async () => null, set: async () => {} } as MetaStore;
-    const fileReader = {} as DuckDBFileReader;
     const vscodeFolders = folders.map((f) => ({
       name: f.name,
       uri: { fsPath: f.fsPath },
     })) as unknown as ReadonlyArray<import('vscode').WorkspaceFolder>;
-    const matcher = new WorkspaceFolderMatcher(() => vscodeFolders);
-    return new ClaudeCodeConnector(pricing, meta, fileReader, matcher);
+    return new ClaudeCodeConnector(sink, new WorkspaceFolderMatcher(() => vscodeFolders));
   }
 
   const UUID = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
 
   it('mapRow() uses folder name as repo when the session cwd is inside a folder', () => {
     const connector = makeFolderConnector([{ name: 'myproject', fsPath: '/home/user/myproject' }]);
-    const result = connector.mapRow(
-      {
-        type: 'assistant',
-        message: { model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5 } },
-        timestamp: '2026-01-15T10:00:00.000Z',
-        sessionId: UUID,
-        cwd: '/home/user/myproject/src',
-      },
-      makeCtx(),
-    );
+    const result = connector.mapRow(makeLine({ sessionId: UUID, cwd: '/home/user/myproject/src' }), makeCtx());
     assert.ok(result);
     assert.equal(result.repo, 'myproject');
   });
@@ -112,18 +89,8 @@ describe('ClaudeCodeConnector — folder attribution', () => {
       { name: 'outer', fsPath: '/home/user/outer' },
       { name: 'inner', fsPath: '/home/user/outer/inner' },
     ]);
-    const result = connector.mapRow(
-      {
-        type: 'assistant',
-        message: { model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5 } },
-        timestamp: '2026-01-15T10:00:00.000Z',
-        sessionId: UUID,
-        cwd: '/home/user/outer/inner/pkg',
-      },
-      makeCtx(),
-    );
-    assert.ok(result);
-    assert.equal(result.repo, 'inner');
+    const result = connector.mapRow(makeLine({ sessionId: UUID, cwd: '/home/user/outer/inner/pkg' }), makeCtx());
+    assert.equal(result?.repo, 'inner');
   });
 
   describe('attribution liveness', () => {
@@ -133,119 +100,65 @@ describe('ClaudeCodeConnector — folder attribution', () => {
     it('marks cwd-resolved repos authoritative even on backfill (no liveThresholdMs)', () => {
       const connector = makeFolderConnector([{ name: 'myproject', fsPath: '/home/user/myproject' }]);
       const result = connector.mapRow(
-        {
-          type: 'assistant',
-          message: { model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5 } },
-          timestamp: ISO,
-          sessionId: UUID,
-          cwd: '/home/user/myproject/sub',
-        },
+        makeLine({ sessionId: UUID, cwd: '/home/user/myproject/sub' }),
         makeCtx({ repo: 'ctx-repo', branch: 'main' }),
       );
       assert.equal(result?.repo, 'myproject');
       assert.equal(result?.attribution, 'authoritative');
       // branch is always heuristic — never applied to backfill rows.
-      assert.equal(result?.branch, undefined);
+      assert.equal(result?.branch, null);
     });
 
     it('marks the ctx fallback heuristic, live rows only', () => {
       const connector = makeFolderConnector([{ name: 'myproject', fsPath: '/home/user/myproject' }]);
-      const line = {
-        type: 'assistant',
-        message: { model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5 } },
-        timestamp: ISO,
-        sessionId: UUID,
-        cwd: '/elsewhere',
-      };
+      const line = makeLine({ sessionId: UUID, cwd: '/elsewhere' });
       const live = connector.mapRow(line, makeCtx({ repo: 'ctx-repo', branch: 'main', liveThresholdMs: TS - 1000 }));
       assert.equal(live?.repo, 'ctx-repo');
       assert.equal(live?.attribution, 'heuristic');
       assert.equal(live?.branch, 'main');
 
       const backfill = connector.mapRow(line, makeCtx({ repo: 'ctx-repo', branch: 'main' }));
-      assert.equal(backfill?.repo, undefined);
-      assert.equal(backfill?.attribution, undefined);
-      assert.equal(backfill?.branch, undefined);
+      assert.equal(backfill?.repo, null);
+      assert.equal(backfill?.attribution, null);
+      assert.equal(backfill?.branch, null);
     });
   });
 
   it('applies the active-editor language to live rows only (logs carry none)', () => {
     const connector = makeFolderConnector([{ name: 'myproject', fsPath: '/home/user/myproject' }]);
-    const iso = '2026-01-15T10:00:00.000Z';
-    const line = {
-      type: 'assistant',
-      message: { model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5 } },
-      timestamp: iso,
-      sessionId: UUID,
-      cwd: '/home/user/myproject',
-    };
-    const live = connector.mapRow(line, makeCtx({ language: 'rust', liveThresholdMs: Date.parse(iso) - 1 }));
+    const line = makeLine({ sessionId: UUID, cwd: '/home/user/myproject' });
+    const live = connector.mapRow(line, makeCtx({ language: 'rust', liveThresholdMs: now - 1 }));
     assert.equal(live?.language, 'rust');
     const backfill = connector.mapRow(line, makeCtx({ language: 'rust' }));
-    assert.equal(backfill?.language, undefined);
+    assert.equal(backfill?.language, null);
   });
 
   it('mapRow() falls back to ctx.repo when the cwd is outside every folder', () => {
     const connector = makeFolderConnector([{ name: 'myproject', fsPath: '/home/user/myproject' }]);
-    const result = connector.mapRow(
-      {
-        type: 'assistant',
-        message: { model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5 } },
-        timestamp: '2026-01-15T10:00:00.000Z',
-        sessionId: UUID,
-        cwd: '/home/user/other',
-      },
-      makeCtx({ repo: 'ctx-repo', liveThresholdMs: 0 }),
-    );
-    assert.ok(result);
-    assert.equal(result.repo, 'ctx-repo');
+    const result = connector.mapRow(makeLine({ sessionId: UUID, cwd: '/home/user/other' }), makeCtx({ repo: 'ctx-repo', liveThresholdMs: 0 }));
+    assert.equal(result?.repo, 'ctx-repo');
   });
 
   it('mapRow() skips folder matching when cwd is absent', () => {
     const connector = makeFolderConnector([{ name: 'myproject', fsPath: '/tmp/x' }]);
-    const result = connector.mapRow(
-      {
-        type: 'assistant',
-        message: { model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5 } },
-        timestamp: '2026-01-15T10:00:00.000Z',
-        sessionId: UUID,
-      },
-      makeCtx({ repo: 'fallback', liveThresholdMs: 0 }),
-    );
-    assert.ok(result);
-    assert.equal(result.repo, 'fallback');
+    const result = connector.mapRow(makeLine({ sessionId: UUID }), makeCtx({ repo: 'fallback', liveThresholdMs: 0 }));
+    assert.equal(result?.repo, 'fallback');
   });
 
-  it('mapRow() returns empty folders list (getFolders returns [])', () => {
-    const pricing = { pricePerCredit: 0.04, currentManifest: undefined } as unknown as PricingService;
-    const meta = { get: async () => null, set: async () => {} } as MetaStore;
-    const fileReader = {} as DuckDBFileReader;
-    const matcher = new WorkspaceFolderMatcher(() => []);
-    const connector = new ClaudeCodeConnector(pricing, meta, fileReader, matcher);
-    const result = connector.mapRow(
-      {
-        type: 'assistant',
-        message: { model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5 } },
-        timestamp: '2026-01-15T10:00:00.000Z',
-        sessionId: UUID,
-        cwd: '/home/user/myproject',
-      },
-      makeCtx({ repo: 'fallback', liveThresholdMs: 0 }),
-    );
-    assert.ok(result);
-    assert.equal(result.repo, 'fallback');
+  it('mapRow() falls back to ctx.repo with no workspace folders at all', () => {
+    const connector = new ClaudeCodeConnector(sink, new WorkspaceFolderMatcher(() => []));
+    const result = connector.mapRow(makeLine({ sessionId: UUID, cwd: '/home/user/myproject' }), makeCtx({ repo: 'fallback', liveThresholdMs: 0 }));
+    assert.equal(result?.repo, 'fallback');
   });
 });
 
 describe('ClaudeCodeConnector.mapRow()', () => {
   it('returns null for non-assistant rows', () => {
-    const connector = makeConnector();
-    assert.equal(connector.mapRow({ type: 'user', message: 'hello' }, makeCtx()), null);
+    assert.equal(makeConnector().mapRow({ type: 'user', message: 'hello' }, makeCtx()), null);
   });
 
   it('returns null when usage is absent', () => {
-    const connector = makeConnector();
-    const result = connector.mapRow(
+    const result = makeConnector().mapRow(
       { type: 'assistant', message: { model: 'claude-sonnet-4' }, timestamp: '2026-01-15T10:00:00.000Z' },
       makeCtx(),
     );
@@ -253,22 +166,21 @@ describe('ClaudeCodeConnector.mapRow()', () => {
   });
 
   it('returns null when model is absent', () => {
-    const connector = makeConnector();
-    const result = connector.mapRow(
+    const result = makeConnector().mapRow(
       { type: 'assistant', usage: { input_tokens: 10, output_tokens: 5 }, timestamp: '2026-01-15T10:00:00.000Z' },
       makeCtx(),
     );
     assert.equal(result, null);
   });
 
-  it('extracts model and tokens', () => {
-    const connector = makeConnector();
-    const result = connector.mapRow(makeLine({}), makeCtx());
-    assert.ok(result);
-    assert.equal(result.modelId, 'claude-sonnet-4');
-    assert.equal(result.source, 'claude-code');
-    assert.equal(result.promptTokens, 100);
-    assert.equal(result.completionTokens, 50);
+  it('extracts a row: the logged model spelling, one request, the stored columns and no price', () => {
+    const result = makeConnector().mapRow(makeLine({}), makeCtx());
+    assert.deepEqual(result, {
+      id: result!.id, ts: Date.parse('2026-01-15T10:00:00.000Z'), modelId: 'claude-sonnet-4', surface: 'chat', source: 'claude-code',
+      repo: null, branch: null, attribution: null, language: null, requests: 1,
+      promptTokens: 100, completionTokens: 50, cacheReadTokens: 0, cacheCreationTokens: 0, thinkingTokens: 0,
+    } satisfies RawEvent);
+    assert.ok(!('credits' in result!) && !('cost' in result!) && !('costByCategory' in result!) && !('estimated' in result!));
   });
 
   it('gives two same-session/model/ms turns distinct ids via uuid', () => {
@@ -283,215 +195,111 @@ describe('ClaudeCodeConnector.mapRow()', () => {
   it('reuses the same id for the same uuid (re-ingest dedups)', () => {
     const connector = makeConnector();
     const line = makeLine({ sessionId: 'abcd1234', uuid: 'stable-uuid' });
-    const first = connector.mapRow(line, makeCtx());
-    const second = connector.mapRow(line, makeCtx());
-    assert.ok(first && second);
-    assert.equal(first.id, second.id);
+    assert.equal(connector.mapRow(line, makeCtx())!.id, connector.mapRow(line, makeCtx())!.id);
   });
 
   it('falls back to requestId when uuid is absent', () => {
     const connector = makeConnector();
     const a = connector.mapRow(makeLine({ requestId: 'req-1' }), makeCtx());
     const b = connector.mapRow(makeLine({ requestId: 'req-2' }), makeCtx());
-    assert.ok(a && b);
-    assert.notEqual(a.id, b.id);
+    assert.notEqual(a!.id, b!.id);
   });
 
   it('uses top-level usage when usage is not inside message', () => {
-    const connector = makeConnector();
     const row = { type: 'assistant', model: 'claude-haiku-4', usage: { input_tokens: 80, output_tokens: 40 }, timestamp: '2026-01-15T10:00:00.000Z' };
-    const result = connector.mapRow(row, makeCtx());
-    assert.ok(result);
-    assert.equal(result.modelId, 'claude-haiku-4');
+    assert.equal(makeConnector().mapRow(row, makeCtx())?.modelId, 'claude-haiku-4');
   });
 
   it('uses model from row level when not in message', () => {
-    const connector = makeConnector();
     const row = { type: 'assistant', model: 'claude-opus-4', message: { usage: { input_tokens: 10, output_tokens: 5 } }, timestamp: '2026-01-15T10:00:00.000Z' };
-    const result = connector.mapRow(row, makeCtx());
-    assert.ok(result);
-    assert.equal(result.modelId, 'claude-opus-4');
+    assert.equal(makeConnector().mapRow(row, makeCtx())?.modelId, 'claude-opus-4');
   });
 
   it('skips rows with an unparseable timestamp (would mis-bucket into "now")', () => {
-    const connector = makeConnector();
-    const result = connector.mapRow(makeLine({ timestamp: 'garbage' }), makeCtx());
-    assert.equal(result, null);
+    assert.equal(makeConnector().mapRow(makeLine({ timestamp: 'garbage' }), makeCtx()), null);
   });
 
   it('skips rows whose timestamp is an object', () => {
-    const connector = makeConnector();
-    const result = connector.mapRow(makeLine({ timestamp: { value: 1 } }), makeCtx());
-    assert.equal(result, null);
+    assert.equal(makeConnector().mapRow(makeLine({ timestamp: { value: 1 } }), makeCtx()), null);
   });
 
   it('handles numeric timestamp', () => {
-    const connector = makeConnector();
     const ts = 1700000000000;
-    const result = connector.mapRow(makeLine({ timestamp: ts }), makeCtx());
-    assert.ok(result);
-    assert.equal(result.ts, ts);
+    assert.equal(makeConnector().mapRow(makeLine({ timestamp: ts }), makeCtx())?.ts, ts);
   });
 
   it('uses message-level timestamp when no top-level timestamp', () => {
-    const connector = makeConnector();
     const row = {
       type: 'assistant',
       message: { model: 'claude-sonnet-4', usage: { input_tokens: 10, output_tokens: 5 }, timestamp: '2026-01-15T10:00:00.000Z' },
     };
-    const result = connector.mapRow(row, makeCtx());
-    assert.ok(result);
-    assert.ok(result.ts > 0);
+    assert.ok(makeConnector().mapRow(row, makeCtx())!.ts > 0);
   });
 
-  it('includes repo from ctx', () => {
+  it('includes repo and branch from ctx for live rows', () => {
     const connector = makeConnector();
-    const result = connector.mapRow(makeLine({}), makeCtx({ repo: 'org/repo', liveThresholdMs: 0 }));
-    assert.equal(result?.repo, 'org/repo');
+    assert.equal(connector.mapRow(makeLine({}), makeCtx({ repo: 'org/repo', liveThresholdMs: 0 }))?.repo, 'org/repo');
+    assert.equal(connector.mapRow(makeLine({}), makeCtx({ branch: 'main', liveThresholdMs: 0 }))?.branch, 'main');
   });
 
-  it('includes branch from ctx', () => {
+  it('ctx.surface overrides the per-row surface', () => {
     const connector = makeConnector();
-    const result = connector.mapRow(makeLine({}), makeCtx({ branch: 'main', liveThresholdMs: 0 }));
-    assert.equal(result?.branch, 'main');
-  });
-
-  it('uses ctx.surface (agent) from context pre-scan', () => {
-    const connector = makeConnector();
-    const result = connector.mapRow(makeLine({}), makeCtx({ surface: 'agent' }));
-    assert.equal(result?.surface, 'agent');
+    assert.equal(connector.mapRow(makeLine({}), makeCtx({ surface: 'agent' }))?.surface, 'agent');
+    assert.equal(connector.mapRow(makeLine({}), makeCtx({ surface: 'chat' }))?.surface, 'chat');
   });
 
   it('derives surface per row when ctx.surface is absent: plain reply is chat', () => {
-    const connector = makeConnector();
-    const result = connector.mapRow(makeLine({}), makeCtx());
-    assert.equal(result?.surface, 'chat');
-  });
-
-  it('respects ctx.surface = "chat"', () => {
-    const connector = makeConnector();
-    const result = connector.mapRow(makeLine({}), makeCtx({ surface: 'chat' }));
-    assert.equal(result?.surface, 'chat');
+    assert.equal(makeConnector().mapRow(makeLine({}), makeCtx())?.surface, 'chat');
   });
 
   it('skips a line with no token counts (nothing to count)', () => {
-    const connector = makeConnector();
     const row = { type: 'assistant', model: 'claude-sonnet-4', usage: {}, timestamp: '2026-01-15T10:00:00.000Z' };
-    assert.equal(connector.mapRow(row, makeCtx()), null);
-  });
-
-  it('omits costByCategory when the model has no known price (cost 0, not a credit-based guess)', () => {
-    const connector = makeConnector();
-    const result = connector.mapRow(
-      { type: 'assistant', message: { model: 'mystery-model', usage: { input_tokens: 100, output_tokens: 50 } }, timestamp: '2026-01-15T10:00:00.000Z' },
-      makeCtx(),
-    );
-    assert.equal(result?.cost, 0);
-    assert.equal(result?.costByCategory, undefined);
+    assert.equal(makeConnector().mapRow(row, makeCtx()), null);
   });
 
   it('converts string token values via num()', () => {
-    const connector = makeConnector();
     const row = { type: 'assistant', message: { model: 'claude-sonnet-4', usage: { input_tokens: '100', output_tokens: '50' } }, timestamp: '2026-01-15T10:00:00.000Z' };
-    const result = connector.mapRow(row, makeCtx());
+    const result = makeConnector().mapRow(row, makeCtx());
     assert.equal(result?.promptTokens, 100);
     assert.equal(result?.completionTokens, 50);
   });
 
-  it('rejects negative token counts — stored as undefined', () => {
-    const connector = makeConnector();
+  it('rejects negative token counts — stored as NULL', () => {
     const row = { type: 'assistant', message: { model: 'claude-sonnet-4', usage: { input_tokens: -100, output_tokens: 50 } }, timestamp: '2026-01-15T10:00:00.000Z' };
-    const result = connector.mapRow(row, makeCtx());
-    assert.equal(result?.promptTokens, undefined);
+    const result = makeConnector().mapRow(row, makeCtx());
+    assert.equal(result?.promptTokens, null);
     assert.equal(result?.completionTokens, 50);
   });
 
-  it('parses cache_creation_input_tokens', () => {
-    const connector = makeConnector();
-    const row = { type: 'assistant', message: { model: 'claude-sonnet-4', usage: { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 200 } }, timestamp: '2026-01-15T10:00:00.000Z' };
-    const result = connector.mapRow(row, makeCtx());
+  it('keeps cache and thinking tokens (the store has columns for them)', () => {
+    const usage = { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 200, cache_read_input_tokens: 3000, thinking_tokens: 80 };
+    const result = makeConnector().mapRow({ type: 'assistant', message: { model: 'claude-sonnet-4', usage }, timestamp: '2026-01-15T10:00:00.000Z' }, makeCtx());
     assert.equal(result?.cacheCreationTokens, 200);
-  });
-
-  it('parses cache_read_input_tokens', () => {
-    const connector = makeConnector();
-    const row = { type: 'assistant', message: { model: 'claude-sonnet-4', usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 3000 } }, timestamp: '2026-01-15T10:00:00.000Z' };
-    const result = connector.mapRow(row, makeCtx());
     assert.equal(result?.cacheReadTokens, 3000);
-  });
-
-  it('parses thinking_tokens', () => {
-    const connector = makeConnector();
-    const row = { type: 'assistant', message: { model: 'claude-sonnet-4', usage: { input_tokens: 100, output_tokens: 50, thinking_tokens: 80 } }, timestamp: '2026-01-15T10:00:00.000Z' };
-    const result = connector.mapRow(row, makeCtx());
     assert.equal(result?.thinkingTokens, 80);
+    const alt = makeConnector().mapRow({ type: 'assistant', message: { model: 'claude-sonnet-4', usage: { prompt_tokens: 7, completion_tokens: 3, output_thinking_tokens: 2 } }, timestamp: '2026-01-15T10:00:00.000Z' }, makeCtx());
+    assert.deepEqual([alt?.promptTokens, alt?.completionTokens, alt?.thinkingTokens], [7, 3, 2]);
   });
 
-  it('leaves cache/thinking tokens absent when not in usage', () => {
-    const connector = makeConnector();
-    const result = connector.mapRow(makeLine({}), makeCtx());
-    assert.equal(result?.cacheCreationTokens, undefined);
-    assert.equal(result?.cacheReadTokens, undefined);
-    assert.equal(result?.thinkingTokens, undefined);
-  });
-
-  it('includes cache_creation in costByCategory when present', () => {
-    const manifest = { version: 1 as const, pricePerCredit: 0.04, updatedAt: '2026-01-01', models: { 'claude-sonnet-4': 1 } };
-    const connector = makeConnector();
-    const row = { type: 'assistant', message: { model: 'claude-sonnet-4', usage: { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 200 } }, timestamp: '2026-01-15T10:00:00.000Z' };
-    const result = connector.mapRow(row, makeCtx({ manifest }));
-    assert.ok(result?.costByCategory?.['cache_creation'] !== undefined);
-    assert.ok(result?.costByCategory?.['input'] !== undefined);
-  });
-
-  it('includes cache_read in costByCategory when present', () => {
-    const manifest = { version: 1 as const, pricePerCredit: 0.04, updatedAt: '2026-01-01', models: { 'claude-sonnet-4': 1 } };
-    const connector = makeConnector();
-    const row = { type: 'assistant', message: { model: 'claude-sonnet-4', usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 3000 } }, timestamp: '2026-01-15T10:00:00.000Z' };
-    const result = connector.mapRow(row, makeCtx({ manifest }));
-    assert.ok(result?.costByCategory?.['cache_read'] !== undefined);
-  });
-
-  it('includes thinking in costByCategory when present', () => {
-    const manifest = { version: 1 as const, pricePerCredit: 0.04, updatedAt: '2026-01-01', models: { 'claude-sonnet-4': 1 } };
-    const connector = makeConnector();
-    const row = { type: 'assistant', message: { model: 'claude-sonnet-4', usage: { input_tokens: 100, output_tokens: 50, thinking_tokens: 80 } }, timestamp: '2026-01-15T10:00:00.000Z' };
-    const result = connector.mapRow(row, makeCtx({ manifest }));
-    assert.ok(result?.costByCategory?.['thinking'] !== undefined);
-  });
-
-  it('applies manifest multiplier from ctx', () => {
-    const manifest = { version: 1 as const, pricePerCredit: 0.04, updatedAt: '2026-01-01', models: { 'claude-sonnet-4': 2 } };
-    const connector = makeConnector();
-    const result = connector.mapRow(makeLine({}), makeCtx({ manifest }));
-    assert.ok(result);
-    assert.equal(result.credits, 2);
+  it('stores 0 for cache/thinking tokens a line does not report, and NULL for prompt/completion', () => {
+    const result = makeConnector().mapRow({ type: 'assistant', message: { model: 'claude-sonnet-4', usage: { output_tokens: 50 } }, timestamp: '2026-01-15T10:00:00.000Z' }, makeCtx());
+    assert.deepEqual(
+      [result?.promptTokens, result?.completionTokens, result?.cacheCreationTokens, result?.cacheReadTokens, result?.thinkingTokens],
+      [null, 50, 0, 0, 0],
+    );
   });
 
   it('includes sessionId in event id for uniqueness', () => {
-    const connector = makeConnector();
-    const sessionId = 'abc12345-0000-0000-0000-deadbeef1234';
-    const result = connector.mapRow(makeLine({ sessionId }), makeCtx());
-    assert.ok(result);
-    assert.ok(result.id.includes('ef1234:'), 'event id should include last 8 chars of sessionId');
+    const result = makeConnector().mapRow(makeLine({ sessionId: 'abc12345-0000-0000-0000-deadbeef1234' }), makeCtx());
+    assert.ok(result!.id.includes('ef1234:'), 'event id should include last 8 chars of sessionId');
   });
 
   it('falls back to "cc" in id when sessionId is absent', () => {
-    const connector = makeConnector();
-    const result = connector.mapRow(makeLine({}), makeCtx());
-    assert.ok(result);
-    assert.ok(result.id.startsWith('claude-code:cc:'));
-  });
-
-  it('covers splitCost when only output tokens exist', () => {
-    const connector = makeConnector();
-    const row = { type: 'assistant', message: { model: 'claude-sonnet-4', usage: { output_tokens: 50 } }, timestamp: '2026-01-15T10:00:00.000Z' };
-    const result = connector.mapRow(row, makeCtx());
-    assert.ok(result?.costByCategory?.['output'] !== undefined);
+    assert.ok(makeConnector().mapRow(makeLine({}), makeCtx())!.id.startsWith('claude-code:cc:'));
   });
 });
 
-describe('ClaudeCodeConnector.mapRow() — streamed messages, surface, branch, cost', () => {
+describe('ClaudeCodeConnector.mapRow() — streamed messages, surface, branch', () => {
   const ISO = '2026-01-15T10:00:00.000Z';
   const withMsg = (message: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
     type: 'assistant',
@@ -512,8 +320,7 @@ describe('ClaudeCodeConnector.mapRow() — streamed messages, surface, branch, c
   });
 
   it('uses message.id alone when the line has no requestId', () => {
-    const connector = makeConnector();
-    assert.equal(connector.mapRow(withMsg({ id: 'msg_9' }), makeCtx())?.id, 'claude-code:msg_9');
+    assert.equal(makeConnector().mapRow(withMsg({ id: 'msg_9' }), makeCtx())?.id, 'claude-code:msg_9');
   });
 
   it('skips <synthetic> model lines and lines with zero total tokens', () => {
@@ -529,83 +336,42 @@ describe('ClaudeCodeConnector.mapRow() — streamed messages, surface, branch, c
   describe('surface per row', () => {
     const toolUse = { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: {} };
     it('tool_use content is agent work', () => {
-      const connector = makeConnector();
-      const r = connector.mapRow(withMsg({ content: [{ type: 'text', text: 'ok' }, toolUse] }), makeCtx());
+      const r = makeConnector().mapRow(withMsg({ content: [{ type: 'text', text: 'ok' }, toolUse] }), makeCtx());
       assert.equal(r?.surface, 'agent');
     });
     it('sidechain (sub-agent) lines are agent work', () => {
-      const connector = makeConnector();
-      assert.equal(connector.mapRow(withMsg({}, { isSidechain: true }), makeCtx())?.surface, 'agent');
+      assert.equal(makeConnector().mapRow(withMsg({}, { isSidechain: true }), makeCtx())?.surface, 'agent');
     });
-    it('plain text replies are chat', () => {
+    it('plain text replies, and content that is not a block array, are chat', () => {
       const connector = makeConnector();
-      const r = connector.mapRow(withMsg({ content: [{ type: 'text', text: 'hello' }] }, { isSidechain: false }), makeCtx());
-      assert.equal(r?.surface, 'chat');
-    });
-    it('reads block arrays that DuckDB surfaced as a JSON string', () => {
-      const connector = makeConnector();
-      const r = connector.mapRow(withMsg({ content: JSON.stringify([toolUse]) }), makeCtx());
-      assert.equal(r?.surface, 'agent');
+      assert.equal(connector.mapRow(withMsg({ content: [{ type: 'text', text: 'hello' }] }, { isSidechain: false }), makeCtx())?.surface, 'chat');
       assert.equal(connector.mapRow(withMsg({ content: 'plain text' }), makeCtx())?.surface, 'chat');
-      assert.equal(connector.mapRow(withMsg({ content: '[not json' }), makeCtx())?.surface, 'chat');
+      assert.equal(connector.mapRow(withMsg({ content: [null, 3, 'x'] }), makeCtx())?.surface, 'chat');
     });
   });
 
   describe('gitBranch', () => {
     it('is the authoritative branch, valid for backfill rows too', () => {
-      const connector = makeConnector();
-      const r = connector.mapRow(withMsg({}, { gitBranch: 'feature/login' }), makeCtx({ branch: 'heuristic-branch' }));
+      const r = makeConnector().mapRow(withMsg({}, { gitBranch: 'feature/login' }), makeCtx({ branch: 'heuristic-branch' }));
       assert.equal(r?.branch, 'feature/login');
       assert.equal(r?.attribution, 'authoritative');
     });
     it('beats the live heuristic branch', () => {
-      const connector = makeConnector();
-      const r = connector.mapRow(withMsg({}, { gitBranch: 'a' }), makeCtx({ branch: 'b', liveThresholdMs: 0 }));
+      const r = makeConnector().mapRow(withMsg({}, { gitBranch: 'a' }), makeCtx({ branch: 'b', liveThresholdMs: 0 }));
       assert.equal(r?.branch, 'a');
     });
     it('keeps a heuristic repo marked heuristic even with a line branch', () => {
-      const connector = makeConnector();
-      const r = connector.mapRow(withMsg({}, { gitBranch: 'a' }), makeCtx({ repo: 'ctx-repo', liveThresholdMs: 0 }));
+      const r = makeConnector().mapRow(withMsg({}, { gitBranch: 'a' }), makeCtx({ repo: 'ctx-repo', liveThresholdMs: 0 }));
       assert.equal(r?.repo, 'ctx-repo');
       assert.equal(r?.attribution, 'heuristic');
     });
   });
 
-  describe('cost', () => {
-    const tokens = { input_tokens: 1_000_000, output_tokens: 1_000_000 };
-    it('uses the feed price when it knows the model', () => {
-      const connector = makeConnector();
-      const r = connector.mapRow(
-        withMsg({ model: 'claude-opus-4-5-20251101', usage: tokens }),
-        makeCtx({ tokenPrices: { 'claude-opus-4-5': { input: 5e-6, output: 25e-6 } } }),
-      );
-      assert.ok(Math.abs(r!.cost - 30) < 1e-9);
-    });
-    it('without a feed, estimates from Claude list prices — never credits × pricePerCredit', () => {
-      const connector = makeConnector();
-      const r = connector.mapRow(withMsg({ model: 'claude-opus-4-5-20251101', usage: tokens }), makeCtx());
-      // 15 Copilot credits × $0.04 would be $0.60; Anthropic's list price is $5 + $25.
-      assert.ok(Math.abs(r!.cost - 30) < 1e-9, `cost ${r!.cost}`);
-      assert.equal(r!.estimated, true);
-      assert.ok(r!.cost !== r!.credits * 0.04);
-    });
-    it('falls back to the list prices when the feed lacks the model', () => {
-      const connector = makeConnector();
-      const r = connector.mapRow(
-        withMsg({ model: 'claude-sonnet-4-5', usage: tokens }),
-        makeCtx({ tokenPrices: { 'gpt-4o': { input: 1e-6, output: 1e-6 } } }),
-      );
-      assert.ok(Math.abs(r!.cost - 18) < 1e-9, `cost ${r!.cost}`);
-    });
-  });
-
   describe('mergeDuplicate()', () => {
-    const merge = (a: ReturnType<ClaudeCodeConnector['mapRow']>, b: ReturnType<ClaudeCodeConnector['mapRow']>) =>
-      (makeConnector() as unknown as {
-        mergeDuplicate(x: NonNullable<typeof a>, y: NonNullable<typeof b>, ctx: ParseContext): NonNullable<typeof a>;
-      }).mergeDuplicate(a!, b!, makeCtx());
+    const merge = (a: RawEvent | null, b: RawEvent | null): RawEvent =>
+      (makeConnector() as unknown as { mergeDuplicate(x: RawEvent, y: RawEvent): RawEvent }).mergeDuplicate(a!, b!);
 
-    it('keeps the max per usage field, the later ts, agent if any line is, and re-prices from the merge', () => {
+    it('keeps the max per usage field, the later ts, and agent if any line is', () => {
       const connector = makeConnector();
       const first = connector.mapRow(withMsg({ id: 'm', usage: { input_tokens: 100, output_tokens: 5 } }, { requestId: 'r' }), makeCtx());
       const second = connector.mapRow(
@@ -621,9 +387,7 @@ describe('ClaudeCodeConnector.mapRow() — streamed messages, surface, branch, c
       assert.equal(merged.cacheReadTokens, 300);
       assert.equal(merged.ts, Date.parse('2026-01-15T10:00:05.000Z'));
       assert.equal(merged.surface, 'agent');
-      const expected = 100 * 3e-6 + 80 * 15e-6 + 300 * 0.3e-6;
-      assert.ok(Math.abs(merged.cost - expected) < 1e-12);
-      assert.ok(merged.costByCategory?.['cache_read'] !== undefined);
+      assert.equal(merged.id, first!.id);
     });
 
     it('is order-independent for usage (a smaller later line cannot shrink it)', () => {
@@ -632,21 +396,6 @@ describe('ClaudeCodeConnector.mapRow() — streamed messages, surface, branch, c
       const small = connector.mapRow(withMsg({ id: 'm', usage: { input_tokens: 10, output_tokens: 20 } }, { requestId: 'r' }), makeCtx());
       assert.equal(merge(big, small).completionTokens, 90);
       assert.equal(merge(small, big).completionTokens, 90);
-    });
-
-    it('drops a stale costByCategory when the merged message cannot be priced (unknown model: cost 0, no breakdown)', () => {
-      const connector = makeConnector();
-      const mystery = (outputTokens: number) =>
-        connector.mapRow(
-          { type: 'assistant', requestId: 'r', message: { id: 'm', model: 'mystery-model', usage: { input_tokens: 10, output_tokens: outputTokens } }, timestamp: '2026-01-15T10:00:00.000Z' },
-          makeCtx(),
-        );
-      const first = mystery(5)!;
-      const kept = { ...first, costByCategory: { input: 123 } };
-      const merged = merge(kept, mystery(50));
-      assert.equal(merged.completionTokens, 50);
-      assert.equal(merged.cost, 0);
-      assert.equal('costByCategory' in merged, false, 'the breakdown of the earlier pricing must not survive the re-pricing');
     });
   });
 });

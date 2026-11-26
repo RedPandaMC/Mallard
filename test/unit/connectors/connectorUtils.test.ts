@@ -6,9 +6,8 @@ import {
   fileKeyOf,
   parseTimestamp,
   flattenOtelAttributes,
-  splitCostSimple,
-  splitCostByBreakdown,
 } from '../../../src/extension-backend/ingest/connectorUtils';
+import { splitCostSimple } from '../../../src/extension-backend/domain/pricing';
 
 describe('connectorUtils', () => {
   describe('parseTimestamp() — OTel nanoseconds', () => {
@@ -214,38 +213,16 @@ describe('connectorUtils', () => {
       assert.equal(result.output, undefined);
     });
   });
+});
 
-  // ── splitCostByBreakdown ─────────────────────────────────────────────────────
-
-  describe('splitCostByBreakdown()', () => {
-    it('splits across all five categories proportionally', () => {
-      const tokens = { prompt: 100, completion: 100, cacheCreation: 100, cacheRead: 100, thinking: 100 };
-      const result = splitCostByBreakdown(5.0, tokens);
-      assert.ok(Math.abs((result.input ?? 0) - 1.0) < 1e-9);
-      assert.ok(Math.abs((result.output ?? 0) - 1.0) < 1e-9);
-      assert.ok(Math.abs((result.cache_creation ?? 0) - 1.0) < 1e-9);
-      assert.ok(Math.abs((result.cache_read ?? 0) - 1.0) < 1e-9);
-      assert.ok(Math.abs((result.thinking ?? 0) - 1.0) < 1e-9);
-    });
-
-    it('omits categories with zero tokens', () => {
-      const result = splitCostByBreakdown(1.0, { prompt: 500, completion: 500 });
-      assert.ok(result.input !== undefined);
-      assert.ok(result.output !== undefined);
-      assert.equal(result.cache_creation, undefined);
-      assert.equal(result.cache_read, undefined);
-      assert.equal(result.thinking, undefined);
-    });
-
-    it('returns empty object when all tokens are zero', () => {
-      assert.deepEqual(splitCostByBreakdown(1.0, {}), {});
-    });
-
-    it('handles single-category breakdown', () => {
-      const result = splitCostByBreakdown(2.0, { thinking: 1000 });
-      assert.ok(Math.abs((result.thinking ?? 0) - 2.0) < 1e-9);
-      assert.equal(result.input, undefined);
-    });
+describe('connectorUtils — values read from SQLite (bigint) and nanosecond epochs', () => {
+  it('num() takes a bigint and parseTimestamp() a bigint timestamp or nanosecond epoch, exactly', () => {
+    assert.equal(num(42n), 42);
+    assert.equal(parseTimestamp({ timestamp: 1_700_000_000_000n }), 1_700_000_000_000);
+    assert.equal(parseTimestamp({ startTimeUnixNano: 1_769_932_799_999_000_000n }), 1_769_932_799_999);
+    // Above 2^53 as text: divided as integers, so the millisecond is exact (a double would round it).
+    assert.equal(parseTimestamp({ startTimeUnixNano: '1769932799999999999' }), 1_769_932_799_999);
+    assert.equal(parseTimestamp({ startTimeUnixNano: 1_700_000_000_000_000_000 }), 1_700_000_000_000);
   });
 });
 

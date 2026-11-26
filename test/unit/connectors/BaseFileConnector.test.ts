@@ -1,17 +1,25 @@
 import { strict as assert } from 'assert';
-import { BaseFileConnector } from '../../../src/extension-backend/ingest/BaseFileConnector';
+import { promises as fs } from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { DatabaseSync } from 'node:sqlite';
+import { BaseFileConnector, LIVE_WINDOW_MS } from '../../../src/extension-backend/ingest/BaseFileConnector';
+import type { IngestSink } from '../../../src/extension-backend/ingest/BaseFileConnector';
 import { IFsWatcher, NoopFsWatcher } from '../../../src/extension-backend/ingest/IFsWatcher';
-import type { ParseContext } from '../../../src/extension-backend/ingest/otelParse';
-import type { PricingService } from '../../../src/extension-backend/pricing/PricingService';
-import type { IMetaStore as MetaStore } from '../../../src/extension-backend/store/MetaStore';
-import type { DuckDBFileReader } from '../../../src/extension-backend/store/DuckDBFileReader';
-import type { UsageEvent } from '../../../src/extension-backend/domain/types';
+import type { DiscoverResult } from '../../../src/extension-backend/ingest/LogConnector';
+import type { ParseContext, RowSource } from '../../../src/extension-backend/ingest/otelParse';
+import type { IngestState, RawEvent } from '../../../src/extension-backend/domain/contracts';
+import type { Logger } from '../../../src/extension-backend/util/logger';
 
-// ── Minimal concrete subclass for testing ──────────────────────────────────────
+// ── A concrete connector over a fake sink ──────────────────────────────────────
 
-type DiscoverResult =
-  | { globs: string[]; allowedRoots: string[]; searchedDirs: string[] }
-  | { kind: 'sqlite'; dbPath: string; query: string; allowedRoots: string[]; searchedDirs: string[] };
+function ev(id: string, over: Partial<RawEvent> = {}): RawEvent {
+  return {
+    id, ts: 1_700_000_000_000, modelId: 'gpt-4o', surface: 'chat', source: 'local', repo: null, branch: null,
+    attribution: null, language: null, requests: 1, promptTokens: 1, completionTokens: 1,
+    cacheReadTokens: 0, cacheCreationTokens: 0, thinkingTokens: 0, ...over,
+  };
+}
 
 class TestConnector extends BaseFileConnector {
   readonly id = 'test';
@@ -22,248 +30,480 @@ class TestConnector extends BaseFileConnector {
     supportsRepoAttribution: false,
     sources: ['ndjson'] as const,
   };
-  private _discoverResult: DiscoverResult = { globs: [], allowedRoots: [], searchedDirs: [] };
+  private target: DiscoverResult = { globs: [], allowedRoots: [], searchedDirs: [] };
+  readonly contexts: ParseContext[] = [];
+  readonly sources: Array<RowSource | undefined> = [];
+  needle: string | undefined;
+  merge = false;
 
-  setDiscoverResult(r: DiscoverResult): void { this._discoverResult = r; }
+  setTarget(t: DiscoverResult): void { this.target = t; }
 
   protected async discover(): Promise<DiscoverResult> {
-    return this._discoverResult;
+    return this.target;
   }
 
-  mapRow(_row: Record<string, unknown>, _ctx: ParseContext): UsageEvent | null {
-    return null;
+  protected override linePrefilter(): ((line: Buffer) => boolean) | undefined {
+    const needle = this.needle;
+    return needle === undefined ? undefined : (line) => line.includes(needle);
+  }
+
+  protected override async buildContext(live: boolean): Promise<ParseContext> {
+    const ctx = await super.buildContext(live);
+    this.contexts.push(ctx);
+    return ctx;
+  }
+
+  mapRow(row: Record<string, unknown>, _ctx: ParseContext, src?: RowSource): RawEvent | null {
+    this.sources.push(src);
+    if (typeof row['id'] !== 'string') return null;
+    return ev(row['id'], { promptTokens: typeof row['tokens'] === 'number' ? row['tokens'] : 1 });
+  }
+
+  protected override mergeDuplicate(kept: RawEvent, incoming: RawEvent): RawEvent {
+    return { ...kept, promptTokens: Math.max(kept.promptTokens ?? 0, incoming.promptTokens ?? 0) };
   }
 }
 
-const FIXED_EVENT_TS = 1_700_000_000_000;
+/** A connector with no duplicate rule: every mapped row is handed to the store, which keeps the first. */
+class NoMergeConnector extends BaseFileConnector {
+  readonly id = 'no-merge';
+  readonly displayName = 'No merge';
+  readonly capabilities = { tokenFields: [] as const, costCategories: [] as const, supportsRepoAttribution: false, sources: ['ndjson'] as const };
+  readonly handedOver: number[] = [];
+  constructor(sink: IngestSink, private readonly target: DiscoverResult) {
+    super(sink, new NoopFsWatcher(), recordingLogger().logger);
+  }
+  protected async discover(): Promise<DiscoverResult> { return this.target; }
+  mapRow(row: Record<string, unknown>): RawEvent | null {
+    return ev(String(row['id']), { promptTokens: Number(row['tokens']) });
+  }
+}
 
-function makeStubs() {
-  const pricing = { pricePerCredit: 0.04, currentManifest: undefined } as unknown as PricingService;
-  const state = { watermark: null as string | null };
-  const meta: MetaStore = {
-    get: async () => state.watermark,
-    set: async (_k, v) => { state.watermark = v; },
+interface FakeSink extends IngestSink {
+  rows: Map<string, RawEvent>;
+  states: Map<string, IngestState>;
+  log: string[];
+  flushes: number;
+  failInsert: boolean;
+  insertDelayMs: number;
+}
+
+function fakeSink(): FakeSink {
+  const sink: FakeSink = {
+    rows: new Map(),
+    states: new Map(),
+    log: [],
+    flushes: 0,
+    failInsert: false,
+    insertDelayMs: 0,
+    insert: async (events) => {
+      sink.log.push('insert');
+      if (sink.insertDelayMs > 0) await new Promise((r) => setTimeout(r, sink.insertDelayMs));
+      if (sink.failInsert) throw new Error('disk full');
+      const fresh: RawEvent[] = [];
+      for (const e of events) {
+        if (sink.rows.has(e.id)) continue;
+        sink.rows.set(e.id, e);
+        fresh.push(e);
+      }
+      return { fresh };
+    },
+    flush: () => void sink.flushes++,
+    listIngestState: async () => [...sink.states.values()],
+    setIngestState: async (s) => {
+      sink.log.push('state');
+      sink.states.set(s.file, s);
+    },
   };
-  const ingestResults: number[] = [];
-  const shiftResult = () => {
-    const n = ingestResults.shift() ?? 0;
-    return { inserted: n, maxEventTs: n > 0 ? FIXED_EVENT_TS : null };
+  return sink;
+}
+
+function recordingLogger() {
+  const warnings: string[] = [];
+  const debugs: string[] = [];
+  const logger: Logger = {
+    debug: (_t, m) => void debugs.push(m),
+    info() {},
+    warn: (_t, m) => void warnings.push(m),
+    error() {},
   };
-  const fileReader = {
-    ingestGlob: async () => shiftResult(),
-    ingestSqlite: async () => shiftResult(),
-    hasField: async () => false,
-  } as unknown as DuckDBFileReader;
-  return { pricing, meta, fileReader, ingestResults, state };
+  return { logger, warnings, debugs };
+}
+
+let dir: string;
+beforeEach(async () => {
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mallard-base-'));
+});
+afterEach(async () => {
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+const lines = (...objs: unknown[]): string => `${objs.map((o) => JSON.stringify(o)).join('\n')}\n`;
+const globOf = (d: string): DiscoverResult => ({ globs: [`${d.replace(/\\/g, '/')}/**/*.jsonl`], allowedRoots: [d], searchedDirs: [d] });
+
+function make(over: { sink?: FakeSink; watcher?: IFsWatcher; log?: ReturnType<typeof recordingLogger> } = {}) {
+  const sink = over.sink ?? fakeSink();
+  const log = over.log ?? recordingLogger();
+  const c = new TestConnector(sink, over.watcher ?? new NoopFsWatcher(), log.logger);
+  return { c, sink, log };
 }
 
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
 describe('BaseFileConnector — lifecycle', () => {
-  it('starts with status "idle"', () => {
-    const { pricing, meta, fileReader } = makeStubs();
-    const c = new TestConnector(pricing, meta, fileReader);
+  it('starts "idle", is "empty" with nothing discovered, and says what it searched', async () => {
+    const { c } = make();
     assert.equal(c.getStatus(), 'idle');
-  });
-
-  it('start() sets status to "empty" when discover returns no globs', async () => {
-    const { pricing, meta, fileReader } = makeStubs();
-    const c = new TestConnector(pricing, meta, fileReader);
+    c.setTarget({ globs: [], allowedRoots: [], searchedDirs: ['/nowhere'] });
     await c.start();
     assert.equal(c.getStatus(), 'empty');
-    assert.deepStrictEqual(c.getLogPaths(), []);
-    assert.deepStrictEqual(c.getSearchedDirs(), []);
+    assert.deepEqual(c.getLogPaths(), []);
+    assert.deepEqual(c.getSearchedDirs(), ['/nowhere']);
+    assert.deepEqual(c.getSetupRequirements(), []);
   });
 
-  it('start() runs ingest and sets status to "ok" when events are inserted', async () => {
-    const { pricing, meta, fileReader, ingestResults } = makeStubs();
-    ingestResults.push(3); // fileReader.ingestGlob returns 3
-    const c = new TestConnector(pricing, meta, fileReader);
-    c.setDiscoverResult({ globs: ['/tmp/test/*.jsonl'], allowedRoots: ['/tmp/test'], searchedDirs: ['/tmp/test'] });
+  it('is "empty" for a sqlite target without a database path', async () => {
+    const { c } = make();
+    c.setTarget({ kind: 'sqlite', dbPath: '', query: 'SELECT 1', allowedRoots: [], searchedDirs: [] });
     await c.start();
+    assert.equal(c.getStatus(), 'empty');
+  });
+
+  it('ingests every file the globs match, nested ones included, and goes "ok"', async () => {
+    await fs.mkdir(path.join(dir, 'p', 'q'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'a.jsonl'), lines({ id: 'a1' }, { id: 'a2' }));
+    await fs.writeFile(path.join(dir, 'p', 'q', 'b.jsonl'), lines({ id: 'b1' }));
+    await fs.writeFile(path.join(dir, 'p', 'ignored.txt'), lines({ id: 'x' }));
+    const { c, sink } = make();
+    c.setTarget(globOf(dir));
+    await c.start();
+    assert.deepEqual([...sink.rows.keys()].sort(), ['a1', 'a2', 'b1']);
+    assert.equal(c.getStatus(), 'ok');
+    assert.deepEqual([...sink.states.keys()].sort(), [path.join(dir, 'a.jsonl'), path.join(dir, 'p', 'q', 'b.jsonl')].sort());
+    assert.ok(sink.flushes >= 1, 'the sink is told the pass is over');
+    // Each line is handed over with the file and the byte offset of its first byte.
+    const a = c.sources.filter((s) => s?.file.endsWith('a.jsonl')).map((s) => s!.lineStartOffset);
+    assert.deepEqual(a, [0, JSON.stringify({ id: 'a1' }).length + 1]);
+  });
+
+  it('persists a file\'s read state only AFTER its rows are inserted', async () => {
+    await fs.writeFile(path.join(dir, 'a.jsonl'), lines({ id: 'a1' }));
+    const { c, sink } = make();
+    c.setTarget(globOf(dir));
+    await c.start();
+    assert.deepEqual(sink.log, ['insert', 'state']);
+    const state = sink.states.get(path.join(dir, 'a.jsonl'))!;
+    assert.equal(state.byteOffset, (await fs.stat(path.join(dir, 'a.jsonl'))).size);
+  });
+
+  it('reads only what was appended since the last pass, and nothing for an unchanged file', async () => {
+    const file = path.join(dir, 'a.jsonl');
+    await fs.writeFile(file, lines({ id: 'a1' }));
+    const { c, sink } = make();
+    c.setTarget(globOf(dir));
+    await c.start();
+    sink.log.length = 0;
+    await c.start();
+    assert.deepEqual(sink.log, [], 'unchanged: no insert, no state write');
+
+    await fs.appendFile(file, lines({ id: 'a2' }));
+    await c.start();
+    assert.deepEqual([...sink.rows.keys()], ['a1', 'a2']);
+    assert.equal(c.sources.filter((s) => s?.file === file).length, 2, 'a1 was parsed once, a2 once');
+  });
+
+  it('a line still being written is left for the next pass, whole', async () => {
+    const file = path.join(dir, 'a.jsonl');
+    await fs.writeFile(file, `${lines({ id: 'a1' })}{"id":"a2"`);
+    const { c, sink } = make();
+    c.setTarget(globOf(dir));
+    await c.start();
+    assert.deepEqual([...sink.rows.keys()], ['a1']);
+    await fs.appendFile(file, '}\n');
+    await c.start();
+    assert.deepEqual([...sink.rows.keys()], ['a1', 'a2']);
+  });
+
+  it('re-reads a file that was rewritten, and says so', async () => {
+    const file = path.join(dir, 'a.jsonl');
+    await fs.writeFile(file, lines({ id: 'a1' }, { id: 'a2' }, { id: 'a3' }));
+    const { c, sink, log } = make();
+    c.setTarget(globOf(dir));
+    await c.start();
+    await fs.writeFile(file, lines({ id: 'b1' }));
+    await c.start();
+    assert.deepEqual([...sink.rows.keys()], ['a1', 'a2', 'a3', 'b1']);
+    assert.ok(log.debugs.some((m) => /rewritten \(truncated\)/.test(m)), log.debugs.join('|'));
+  });
+
+  it('skips lines the prefilter rejects without parsing them, and lines that map to nothing', async () => {
+    await fs.writeFile(path.join(dir, 'a.jsonl'), lines({ id: 'a1', keep: true }, { id: 'a2' }, { noid: true, keep: true }));
+    const { c, sink } = make();
+    c.needle = '"keep"';
+    c.setTarget(globOf(dir));
+    await c.start();
+    assert.deepEqual([...sink.rows.keys()], ['a1']);
     assert.equal(c.getStatus(), 'ok');
   });
 
-  it('start() sets status to "empty" when ingest returns 0', async () => {
-    const { pricing, meta, fileReader } = makeStubs();
-    const c = new TestConnector(pricing, meta, fileReader);
-    c.setDiscoverResult({ globs: ['/tmp/test/*.jsonl'], allowedRoots: ['/tmp/test'], searchedDirs: ['/tmp/test'] });
-    // ingestResults is empty so ingestGlob returns 0
+  it('is "empty" when files exist but nothing maps, and "ok" stays "ok" on later quiet passes', async () => {
+    await fs.writeFile(path.join(dir, 'a.jsonl'), lines({ noid: 1 }));
+    const { c } = make();
+    c.setTarget(globOf(dir));
     await c.start();
     assert.equal(c.getStatus(), 'empty');
-  });
-
-  it('start() dispatches to ingestSqlite for a sqlite target', async () => {
-    const { pricing, meta, fileReader, ingestResults } = makeStubs();
-    ingestResults.push(2);
-    const c = new TestConnector(pricing, meta, fileReader);
-    c.setDiscoverResult({ kind: 'sqlite', dbPath: '/db/spans.sqlite', query: 'SELECT 1', allowedRoots: ['/db'], searchedDirs: ['/db'] });
+    await fs.appendFile(path.join(dir, 'a.jsonl'), lines({ id: 'a1' }));
     await c.start();
     assert.equal(c.getStatus(), 'ok');
-  });
-
-  it('start() sets status "empty" for a sqlite target with no dbPath', async () => {
-    const { pricing, meta, fileReader } = makeStubs();
-    const c = new TestConnector(pricing, meta, fileReader);
-    c.setDiscoverResult({ kind: 'sqlite', dbPath: '', query: 'SELECT 1', allowedRoots: [], searchedDirs: [] });
     await c.start();
-    assert.equal(c.getStatus(), 'empty');
+    assert.equal(c.getStatus(), 'ok', 'eventsSeenEver keeps it ok when a pass finds nothing new');
   });
 
-  it('start() sets status to "error" when ingestGlob throws', async () => {
-    const { pricing, meta, fileReader } = makeStubs();
-    const throwingReader = {
-      ...fileReader,
-      ingestGlob: async () => { throw new Error('DuckDB unavailable'); },
-      hasField: async () => false,
-    } as unknown as DuckDBFileReader;
-    const c = new TestConnector(pricing, meta, throwingReader);
-    c.setDiscoverResult({ globs: ['/tmp/*.jsonl'], allowedRoots: ['/tmp'], searchedDirs: ['/tmp'] });
+  it('merges same-id lines of one batch with the connector\'s rule, and keeps the first otherwise', async () => {
+    await fs.writeFile(path.join(dir, 'a.jsonl'), lines({ id: 'm', tokens: 5 }, { id: 'm', tokens: 40 }, { id: 'm', tokens: 7 }));
+    const { c, sink } = make();
+    c.setTarget(globOf(dir));
+    await c.start();
+    assert.equal(sink.rows.get('m')!.promptTokens, 40);
+
+    const plainSink = fakeSink();
+    const batches: number[] = [];
+    const realInsert = plainSink.insert;
+    plainSink.insert = async (events) => { batches.push(events.length); return realInsert(events); };
+    const plain = new NoMergeConnector(plainSink, globOf(dir));
+    await plain.start();
+    assert.deepEqual(batches, [3], 'all three lines are handed over');
+    assert.equal(plainSink.rows.get('m')!.promptTokens, 5, 'the store keeps the first');
+  });
+
+  it('a failing insert is an "error", persists nothing for that file, and does not stop the other files', async () => {
+    await fs.writeFile(path.join(dir, 'a.jsonl'), lines({ id: 'a1' }));
+    await fs.writeFile(path.join(dir, 'b.jsonl'), lines({ id: 'b1' }));
+    const { c, sink, log } = make();
+    c.setTarget(globOf(dir));
+    sink.failInsert = true;
+    await c.start();
+    assert.equal(c.getStatus(), 'error');
+    assert.equal(sink.states.size, 0, 'no state: the rows were not stored');
+    assert.equal(log.warnings.filter((m) => /ingest error in/.test(m)).length, 2, 'both files were tried');
+
+    sink.failInsert = false;
+    await c.start();
+    assert.equal(c.getStatus(), 'ok');
+    assert.deepEqual([...sink.rows.keys()].sort(), ['a1', 'b1']);
+    assert.equal(sink.states.size, 2);
+  });
+
+  it('a failure before any file is read (the state list) is an "error" too', async () => {
+    const { c, sink } = make();
+    sink.listIngestState = async () => { throw new Error('db gone'); };
+    c.setTarget(globOf(dir));
     await c.start();
     assert.equal(c.getStatus(), 'error');
   });
 
-  it('dispose() does not throw when no watchers exist', () => {
-    const { pricing, meta, fileReader } = makeStubs();
-    const c = new TestConnector(pricing, meta, fileReader);
-    assert.doesNotThrow(() => c.dispose());
+  it('a file that vanished is not an error, and one that cannot be read is reported once', async () => {
+    const gone = path.join(dir, 'gone.jsonl');
+    const { c, log } = make();
+    c.setTarget({ globs: [gone], allowedRoots: [dir], searchedDirs: [dir] });
+    await c.start();
+    assert.equal(c.getStatus(), 'empty');
+    assert.deepEqual(log.warnings, []);
+
+    // A directory where a file is expected.
+    const notAFile = path.join(dir, 'dir.jsonl');
+    await fs.mkdir(notAFile);
+    c.setTarget({ globs: [notAFile], allowedRoots: [dir], searchedDirs: [dir] });
+    await c.start();
+    await c.start();
+    assert.equal(log.warnings.filter((m) => m.includes('cannot read')).length, 1, 'logged once, quiet afterwards');
+    assert.equal(c.getStatus(), 'empty');
+  });
+});
+
+describe('BaseFileConnector — the live attribution window', () => {
+  it('a file is "live" once it has an ingest_state row, never on its first read', async () => {
+    const file = path.join(dir, 'a.jsonl');
+    await fs.writeFile(file, lines({ id: 'a1' }));
+    const { c, sink } = make();
+    c.setTarget(globOf(dir));
+    await c.start();
+    assert.equal(c.contexts[0]!.liveThresholdMs, undefined, 'the backfill is not live, however recent its rows');
+
+    await fs.appendFile(file, lines({ id: 'a2' }));
+    await c.start();
+    const live = c.contexts[1]!;
+    assert.ok(live.liveThresholdMs !== undefined && Math.abs(live.liveThresholdMs - (live.now - LIVE_WINDOW_MS)) < 5);
+
+    // clear() wipes the state: the next read is a backfill again.
+    sink.states.clear();
+    await c.start();
+    assert.equal(c.contexts[2]!.liveThresholdMs, undefined);
   });
 
-  it('dispose() closes active fs.watch watchers created by start()', async () => {
-    const { pricing, meta, fileReader } = makeStubs();
-    const c = new TestConnector(pricing, meta, fileReader);
-    // /tmp exists so fsWatch won't throw and a real watcher is pushed to this.watchers
-    c.setDiscoverResult({ globs: ['/tmp/*.jsonl'], allowedRoots: ['/tmp'], searchedDirs: ['/tmp'] });
+  it('buildContext carries the clock and the editor state only when there is some', async () => {
+    const { c } = make();
+    const ctx = await (c as unknown as { buildContext(live: boolean): Promise<ParseContext> }).buildContext(false);
+    assert.ok(typeof ctx.now === 'number');
+    assert.ok(!('pricePerCredit' in ctx), 'no prices in the parse context');
+  });
+});
+
+describe('BaseFileConnector — a SQLite span database', () => {
+  function makeDb(file: string, rows: Array<[string, bigint | number]>): void {
+    const db = new DatabaseSync(file);
+    db.exec('CREATE TABLE spans (id TEXT, big INTEGER)');
+    const ins = db.prepare('INSERT INTO spans (id, big) VALUES (?, ?)');
+    db.exec('BEGIN');
+    for (const [id, big] of rows) ins.run(id, big);
+    db.exec('COMMIT');
+    db.close();
+  }
+
+  class SqliteConnector extends TestConnector {
+    override mapRow(row: Record<string, unknown>, ctx: ParseContext, src?: RowSource): RawEvent | null {
+      this.sources.push(src);
+      void ctx;
+      // INTEGER columns arrive as bigints (a nanosecond epoch is above 2^53).
+      return ev(String(row['id']), { ts: Number(row['big'] as bigint / 1_000_000n) });
+    }
+  }
+
+  it('reads the rows, with INTEGERs above 2^53 intact, and remembers the database was read', async () => {
+    const db = path.join(dir, 'spans.db');
+    makeDb(db, [['s1', 1_769_932_799_999_000_000n], ['s2', 1_769_932_800_000_000_000n]]);
+    const sink = fakeSink();
+    const c = new SqliteConnector(sink, new NoopFsWatcher(), recordingLogger().logger);
+    c.setTarget({ kind: 'sqlite', dbPath: db, query: 'SELECT * FROM spans', allowedRoots: [dir], searchedDirs: [dir] });
     await c.start();
-    assert.doesNotThrow(() => c.dispose());
+    assert.deepEqual([...sink.rows.values()].map((e) => [e.id, e.ts]), [['s1', 1_769_932_799_999], ['s2', 1_769_932_800_000]]);
+    assert.equal(c.getStatus(), 'ok');
+    assert.equal(sink.states.get(db)!.headHash, 'sqlite');
+    assert.ok(c.sources.every((s) => s === undefined), 'no file or offset for a database row');
+    assert.equal(c.contexts[0]!.liveThresholdMs, undefined);
+
+    // Unchanged (size and mtime): skipped, not read again.
+    sink.log.length = 0;
+    await c.start();
+    assert.deepEqual(sink.log, []);
+
+    // Changed: read again, now "live".
+    const handle = new DatabaseSync(db);
+    handle.exec("INSERT INTO spans (id, big) VALUES ('s3', 1769932801000000000)");
+    handle.close();
+    await c.start();
+    assert.ok(sink.rows.has('s3'));
+    assert.ok(c.contexts[1]!.liveThresholdMs !== undefined);
   });
 
-  it('dispose() clears an active debounce timer set by a watcher callback', async () => {
-    let capturedCb: (() => void) | undefined;
-    const capturingWatcher: IFsWatcher = {
-      watch: (_dir, cb) => { capturedCb = cb; return { close() {} }; },
-    };
-    const { pricing, meta, fileReader, ingestResults } = makeStubs();
-    ingestResults.push(1);
-    const c = new TestConnector(pricing, meta, fileReader, capturingWatcher);
-    c.setDiscoverResult({ globs: ['/tmp/*.jsonl'], allowedRoots: ['/tmp'], searchedDirs: ['/tmp'] });
+  it('flushes big databases in batches', async () => {
+    const db = path.join(dir, 'spans.db');
+    makeDb(db, Array.from({ length: 1_200 }, (_, i): [string, number] => [`s${i}`, 1_700_000_000_000_000 + i]));
+    const sink = fakeSink();
+    const c = new SqliteConnector(sink, new NoopFsWatcher(), recordingLogger().logger);
+    c.setTarget({ kind: 'sqlite', dbPath: db, query: 'SELECT * FROM spans', allowedRoots: [dir], searchedDirs: [dir] });
     await c.start();
-    capturedCb!(); // scheduleReparse — sets debounceTimer
-    assert.doesNotThrow(() => c.dispose()); // dispose must clearTimeout the pending timer
+    assert.equal(sink.rows.size, 1_200);
+    assert.equal(sink.log.filter((l) => l === 'insert').length, 3, '500 + 500 + 200');
   });
 
-  it('dispose() silently swallows errors thrown by watcher.close()', async () => {
-    const throwingWatcher: IFsWatcher = {
-      watch: () => ({ close() { throw new Error('fs error'); } }),
-    };
-    const { pricing, meta, fileReader } = makeStubs();
-    const c = new TestConnector(pricing, meta, fileReader, throwingWatcher);
-    c.setDiscoverResult({ globs: ['/tmp/*.jsonl'], allowedRoots: ['/tmp'], searchedDirs: ['/tmp'] });
+  it('a missing database is quiet; one that cannot be opened is logged once and never throws', async () => {
+    const sink = fakeSink();
+    const log = recordingLogger();
+    const c = new SqliteConnector(sink, new NoopFsWatcher(), log.logger);
+    const db = path.join(dir, 'spans.db');
+    c.setTarget({ kind: 'sqlite', dbPath: db, query: 'SELECT * FROM spans', allowedRoots: [dir], searchedDirs: [dir] });
     await c.start();
-    assert.doesNotThrow(() => c.dispose());
-  });
+    assert.deepEqual(log.warnings, []);
+    assert.equal(c.getStatus(), 'empty');
 
-  it('watermark is saved after successful ingest and loaded on next run', async () => {
-    const { pricing, meta, fileReader, ingestResults } = makeStubs();
-    ingestResults.push(1);
-    ingestResults.push(1);
-    const c = new TestConnector(pricing, meta, fileReader);
-    c.setDiscoverResult({ globs: ['/tmp/*.jsonl'], allowedRoots: ['/tmp'], searchedDirs: ['/tmp'] });
+    await fs.writeFile(db, 'this is not a database, just text that is long enough to be read as a header'.repeat(10));
     await c.start();
-    // Second start should use the saved watermark (loadWatermark returns non-null)
-    ingestResults.push(1);
     await c.start();
+    assert.equal(log.warnings.filter((m) => m.includes('cannot read')).length, 1);
+    assert.equal(sink.states.size, 0);
+    assert.equal(c.getStatus(), 'empty');
+
+    // The query fails (no such table): the same quiet failure, and recovery once it works.
+    await fs.rm(db);
+    makeDb(db, [['s1', 1_769_932_799_999_000_000n]]);
+    c.setTarget({ kind: 'sqlite', dbPath: db, query: 'SELECT * FROM nothing', allowedRoots: [dir], searchedDirs: [dir] });
+    await c.start();
+    assert.equal(log.warnings.filter((m) => m.includes('cannot read')).length, 1, 'still the one report: the failure is remembered');
+    c.setTarget({ kind: 'sqlite', dbPath: db, query: 'SELECT * FROM spans', allowedRoots: [dir], searchedDirs: [dir] });
+    await c.start();
+    assert.equal(sink.rows.size, 1);
     assert.equal(c.getStatus(), 'ok');
   });
 
-  it('watermark is the max event timestamp, not the wall clock', async () => {
-    const { pricing, meta, fileReader, ingestResults, state } = makeStubs();
-    ingestResults.push(2);
-    const c = new TestConnector(pricing, meta, fileReader);
-    c.setDiscoverResult({ globs: ['/tmp/*.jsonl'], allowedRoots: ['/tmp'], searchedDirs: ['/tmp'] });
+  it('notices the write-ahead log when sizing the database', async () => {
+    const db = path.join(dir, 'spans.db');
+    makeDb(db, [['s1', 1_769_932_799_999_000_000n]]);
+    await fs.writeFile(`${db}-wal`, '');
+    const sink = fakeSink();
+    const c = new SqliteConnector(sink, new NoopFsWatcher(), recordingLogger().logger);
+    c.setTarget({ kind: 'sqlite', dbPath: db, query: 'SELECT * FROM spans', allowedRoots: [dir], searchedDirs: [dir] });
     await c.start();
-    // FIXED_EVENT_TS is far in the past relative to Date.now(); saving "now"
-    // instead would permanently skip late-flushed lines with older timestamps.
-    assert.equal(state.watermark, String(FIXED_EVENT_TS));
+    const { size } = sink.states.get(db)!;
+    assert.equal(size, (await fs.stat(db)).size, 'an empty -wal adds nothing');
+  });
+});
+
+describe('BaseFileConnector — watching and coalescing', () => {
+  it('dispose() does not throw without watchers, and closes the ones start() created', async () => {
+    const { c } = make();
+    assert.doesNotThrow(() => c.dispose());
+    const real = new TestConnector(fakeSink()); // the real fs.watch, on a real directory
+    real.setTarget(globOf(dir));
+    await real.start();
+    assert.doesNotThrow(() => real.dispose());
   });
 
-  it('watermark is untouched when ingest inserts nothing', async () => {
-    const { pricing, meta, fileReader, state } = makeStubs();
-    const c = new TestConnector(pricing, meta, fileReader);
-    c.setDiscoverResult({ globs: ['/tmp/*.jsonl'], allowedRoots: ['/tmp'], searchedDirs: ['/tmp'] });
-    await c.start(); // ingestResults empty → inserted 0
-    assert.equal(state.watermark, null);
+  it('dispose() clears a pending debounce timer, and swallows errors from watcher.close()', async () => {
+    let capturedCb: (() => void) | undefined;
+    const watcher: IFsWatcher = {
+      watch: (_dir, cb) => { capturedCb = cb; return { close() { throw new Error('fs error'); } }; },
+    };
+    const { c } = make({ watcher });
+    c.setTarget(globOf(dir));
+    await c.start();
+    capturedCb!();
+    assert.doesNotThrow(() => c.dispose());
   });
 
   it('overlapping runIngest calls coalesce into one queued re-run', async () => {
-    const { pricing, meta } = makeStubs();
+    await fs.writeFile(path.join(dir, 'a.jsonl'), lines({ id: 'a1' }));
+    const { c, sink } = make();
+    sink.insertDelayMs = 20;
+    const target = globOf(dir);
+    c.setTarget(target);
     let inFlight = 0;
     let maxInFlight = 0;
-    let calls = 0;
-    const slowReader = {
-      ingestGlob: async () => {
-        calls++;
-        inFlight++;
-        maxInFlight = Math.max(maxInFlight, inFlight);
-        await new Promise((r) => setTimeout(r, 20));
+    let passes = 0;
+    const realList = sink.listIngestState;
+    sink.listIngestState = async () => {
+      passes++;
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      try {
+        return await realList();
+      } finally {
+        await new Promise((r) => setTimeout(r, 30));
         inFlight--;
-        return { inserted: 1, maxEventTs: FIXED_EVENT_TS };
-      },
-      hasField: async () => false,
-    } as unknown as DuckDBFileReader;
-    const c = new TestConnector(pricing, meta, slowReader);
-    c.setDiscoverResult({ globs: ['/tmp/*.jsonl'], allowedRoots: ['/tmp'], searchedDirs: ['/tmp'] });
-
-    const run = (c as unknown as { runIngest(g: string[]): Promise<void> }).runIngest.bind(c);
-    // First run starts; three triggers land while it is in flight.
-    const p1 = run(['/tmp/*.jsonl']);
-    const p2 = run(['/tmp/*.jsonl']);
-    const p3 = run(['/tmp/*.jsonl']);
-    const p4 = run(['/tmp/*.jsonl']);
-    await Promise.all([p1, p2, p3, p4]);
-
+      }
+    };
+    const run = (c as unknown as { runIngest(t: DiscoverResult): Promise<void> }).runIngest.bind(c);
+    await Promise.all([run(target), run(target), run(target), run(target)]);
     assert.equal(maxInFlight, 1, 'ingest passes must never overlap');
-    assert.equal(calls, 2, 'concurrent triggers coalesce into exactly one re-run');
+    assert.equal(passes, 2, 'concurrent triggers coalesce into exactly one re-run');
   });
 
-  it('status remains "ok" after second start if events were already seen', async () => {
-    const { pricing, meta, fileReader, ingestResults } = makeStubs();
-    ingestResults.push(5);
-    ingestResults.push(0); // second run inserts 0 — but eventsSeenEver is already true
-    const c = new TestConnector(pricing, meta, fileReader);
-    c.setDiscoverResult({ globs: ['/tmp/*.jsonl'], allowedRoots: ['/tmp'], searchedDirs: ['/tmp'] });
-    await c.start();
-    assert.equal(c.getStatus(), 'ok');
-    await c.start();
-    assert.equal(c.getStatus(), 'ok'); // still ok because eventsSeenEver = true
-  });
-});
-
-describe('BaseFileConnector — watermarkKey', () => {
-  it('exposes the watermarkKey for the concrete subclass', () => {
-    const { pricing, meta, fileReader } = makeStubs();
-    const c = new TestConnector(pricing, meta, fileReader);
-    assert.equal((c as unknown as { watermarkKey: string }).watermarkKey, 'test:watermark');
-  });
-});
-
-describe('BaseFileConnector — buildContext', () => {
-  it('buildContext returns a ParseContext with pricePerCredit', async () => {
-    const { pricing, meta, fileReader } = makeStubs();
-    const c = new TestConnector(pricing, meta, fileReader);
-    const ctx = await (c as unknown as { buildContext(g: string[]): Promise<ParseContext> }).buildContext([]);
-    assert.equal(ctx.pricePerCredit, 0.04);
-    assert.ok(typeof ctx.now === 'number');
-  });
-});
-
-describe('BaseFileConnector — repeated start() (UsageService refreshes)', () => {
   function countingWatcher() {
     const stats = { watches: 0, closes: 0, dirs: [] as string[] };
     const watcher: IFsWatcher = {
-      watch: (dir) => {
+      watch: (d) => {
         stats.watches++;
-        stats.dirs.push(dir);
+        stats.dirs.push(d);
         return { close: () => { stats.closes++; } };
       },
     };
@@ -271,10 +511,9 @@ describe('BaseFileConnector — repeated start() (UsageService refreshes)', () =
   }
 
   it('does not add a watcher per refresh', async () => {
-    const { pricing, meta, fileReader } = makeStubs();
     const { stats, watcher } = countingWatcher();
-    const c = new TestConnector(pricing, meta, fileReader, watcher);
-    c.setDiscoverResult({ globs: ['/tmp/a/*.jsonl'], allowedRoots: ['/tmp/a'], searchedDirs: ['/tmp/a'] });
+    const { c } = make({ watcher });
+    c.setTarget(globOf(dir));
     await c.start();
     await c.start();
     await c.start();
@@ -285,24 +524,21 @@ describe('BaseFileConnector — repeated start() (UsageService refreshes)', () =
   });
 
   it('closes watchers for roots that disappear and watches new ones', async () => {
-    const { pricing, meta, fileReader } = makeStubs();
     const { stats, watcher } = countingWatcher();
-    const c = new TestConnector(pricing, meta, fileReader, watcher);
-    c.setDiscoverResult({ globs: ['/tmp/a/*.jsonl'], allowedRoots: ['/tmp/a'], searchedDirs: ['/tmp/a'] });
+    const { c } = make({ watcher });
+    c.setTarget({ globs: [`${dir}/a/*.jsonl`], allowedRoots: ['/tmp/a'], searchedDirs: ['/tmp/a'] });
     await c.start();
-    c.setDiscoverResult({ globs: ['/tmp/b/*.jsonl'], allowedRoots: ['/tmp/b'], searchedDirs: ['/tmp/b'] });
+    c.setTarget({ globs: [`${dir}/b/*.jsonl`], allowedRoots: ['/tmp/b'], searchedDirs: ['/tmp/b'] });
     await c.start();
     assert.deepEqual(stats.dirs, ['/tmp/a', '/tmp/b']);
     assert.equal(stats.closes, 1, 'the stale root watcher is closed');
-    // Target goes empty: everything is released.
-    c.setDiscoverResult({ globs: [], allowedRoots: [], searchedDirs: [] });
+    c.setTarget({ globs: [], allowedRoots: [], searchedDirs: [] });
     await c.start();
     assert.equal(stats.closes, 2);
     assert.equal(c.getStatus(), 'empty');
   });
 
   it('retries a root whose watch failed instead of remembering the failure', async () => {
-    const { pricing, meta, fileReader } = makeStubs();
     let attempts = 0;
     const flaky: IFsWatcher = {
       watch: () => {
@@ -311,8 +547,8 @@ describe('BaseFileConnector — repeated start() (UsageService refreshes)', () =
         return { close() {} };
       },
     };
-    const c = new TestConnector(pricing, meta, fileReader, flaky);
-    c.setDiscoverResult({ globs: ['/tmp/a/*.jsonl'], allowedRoots: ['/tmp/a'], searchedDirs: ['/tmp/a'] });
+    const { c } = make({ watcher: flaky });
+    c.setTarget(globOf(dir));
     await c.start();
     await c.start();
     assert.equal(attempts, 3, 'the second refresh tries the root again');
@@ -321,40 +557,53 @@ describe('BaseFileConnector — repeated start() (UsageService refreshes)', () =
   });
 
   it('reports "loading" only for the first pass, not for later refreshes', async () => {
-    const { pricing, meta } = makeStubs();
+    await fs.writeFile(path.join(dir, 'a.jsonl'), lines({ id: 'a1' }));
     const seen: string[] = [];
-    const ref: { connector?: TestConnector } = {};
-    const reader = {
-      ingestGlob: async () => { seen.push(ref.connector!.getStatus()); return { inserted: 1, maxEventTs: FIXED_EVENT_TS }; },
-      hasField: async () => false,
-    } as unknown as DuckDBFileReader;
-    const c = new TestConnector(pricing, meta, reader, new NoopFsWatcher());
-    ref.connector = c;
-    c.setDiscoverResult({ globs: ['/tmp/a/*.jsonl'], allowedRoots: ['/tmp/a'], searchedDirs: ['/tmp/a'] });
+    const { c, sink } = make();
+    const realInsert = sink.insert;
+    sink.insert = async (events) => { seen.push(c.getStatus()); return realInsert(events); };
+    c.setTarget(globOf(dir));
     await c.start();
+    await fs.appendFile(path.join(dir, 'a.jsonl'), lines({ id: 'a2' }));
     await c.start();
+    await fs.appendFile(path.join(dir, 'a.jsonl'), lines({ id: 'a3' }));
     await c.start();
     assert.deepEqual(seen, ['loading', 'ok', 'ok']);
   });
 
-  it('a debounced reparse after a refresh uses the re-discovered target', async () => {
+  it('a debounced reparse reads what was appended, using the re-discovered target', async () => {
     let cb: (() => void) | undefined;
     const watcher: IFsWatcher = { watch: (_d, fn) => { cb = fn; return { close() {} }; } };
-    const { pricing, meta } = makeStubs();
-    const globsSeen: string[][] = [];
-    const reader = {
-      ingestGlob: async (globs: string[]) => { globsSeen.push(globs); return { inserted: 0, maxEventTs: null }; },
-      hasField: async () => false,
-    } as unknown as DuckDBFileReader;
-    const c = new TestConnector(pricing, meta, reader, watcher);
-    c.setDiscoverResult({ globs: ['/tmp/a/*.jsonl'], allowedRoots: ['/tmp/a'], searchedDirs: ['/tmp/a'] });
+    const other = await fs.mkdtemp(path.join(os.tmpdir(), 'mallard-base-b-'));
+    try {
+      await fs.writeFile(path.join(dir, 'a.jsonl'), lines({ id: 'a1' }));
+      const { c, sink } = make({ watcher });
+      c.setTarget(globOf(dir));
+      await c.start();
+      cb!(); // schedules the debounce against the first target
+      await fs.writeFile(path.join(other, 'b.jsonl'), lines({ id: 'b1' }));
+      c.setTarget({ ...globOf(other), allowedRoots: [dir] });
+      await c.start();
+      assert.ok(sink.rows.has('b1'));
+      await fs.appendFile(path.join(other, 'b.jsonl'), lines({ id: 'b2' }));
+      await new Promise((r) => setTimeout(r, 1800));
+      assert.ok(sink.rows.has('b2'), 'the timer fired against the target of the refresh');
+      c.dispose();
+    } finally {
+      await fs.rm(other, { recursive: true, force: true });
+    }
+  });
+
+  it('ignores a watcher callback when nothing is being tracked', async () => {
+    let cb: (() => void) | undefined;
+    const watcher: IFsWatcher = { watch: (_d, fn) => { cb = fn; return { close() {} }; } };
+    const { c, sink } = make({ watcher });
+    c.setTarget(globOf(dir));
     await c.start();
-    cb!(); // schedules the debounce against the first target
-    c.setDiscoverResult({ globs: ['/tmp/b/*.jsonl'], allowedRoots: ['/tmp/a'], searchedDirs: ['/tmp/a'] });
+    c.setTarget({ globs: [], allowedRoots: [], searchedDirs: [] });
     await c.start();
-    const before = globsSeen.length;
-    await new Promise((r) => setTimeout(r, 1700));
-    assert.deepEqual(globsSeen[before], ['/tmp/b/*.jsonl']);
-    c.dispose();
+    cb!();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(sink.log, []);
   });
 });
