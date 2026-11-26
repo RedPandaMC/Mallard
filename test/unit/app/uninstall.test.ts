@@ -76,6 +76,14 @@ describe('wipeAllData (Prepare for Uninstall)', () => {
     assert.deepEqual(await fs.readdir(dir), ['unrelated.json']);
   });
 
+  it('removes the DuckDB database an earlier Mallard left behind, and nothing else', async () => {
+    const dir = await tmpDir();
+    for (const f of ['events.duckdb', 'events.duckdb.wal', 'events.sqlite', 'unrelated.json']) await fs.writeFile(path.join(dir, f), 'x');
+    const { deps } = makeDeps(dir, withTargets);
+    await wipeAllData(deps);
+    assert.deepEqual((await fs.readdir(dir)).sort(), ['events.sqlite', 'unrelated.json'], 'the SQLite file is emptied by store.clear(), not deleted');
+  });
+
   it('wipes the store, config, layout, pricing cache, restriction state and globalState', async () => {
     const dir = await tmpDir();
     const { deps, order } = makeDeps(dir, withTargets);

@@ -308,6 +308,21 @@ export function storeContract(name: string, make: StoreFactory): void {
       });
     });
 
+    describe('timeBounds', () => {
+      it('is null for an empty store, else the oldest and newest ts of any row, rolled rows included', async () => {
+        await open({ now: () => T('2026-06-01T12:00:00Z'), retentionDays: 30 });
+        assert.equal(await store.timeBounds(), null);
+        await store.insert([ev({ id: 'a', ts: T('2026-05-31T10:00:00Z') }), ev({ id: 'b', ts: T('2026-01-02T10:00:00Z') }), ev({ id: 'c', ts: T('2026-05-01T00:00:00Z') })]);
+        assert.deepEqual(await store.timeBounds(), { minTs: T('2026-01-02T10:00:00Z'), maxTs: T('2026-05-31T10:00:00Z') });
+        await store.compact();
+        const bounds = (await store.timeBounds())!;
+        assert.equal(bounds.maxTs, T('2026-05-31T10:00:00Z'));
+        assert.ok(bounds.minTs <= T('2026-01-02T10:00:00Z') && bounds.minTs > T('2026-01-01T00:00:00Z') - DAY, 'the roll row of that day (local midnight)');
+        await store.clear();
+        assert.equal(await store.timeBounds(), null);
+      });
+    });
+
     describe('exportRows', () => {
       it('is empty for an empty store', async () => {
         await open();

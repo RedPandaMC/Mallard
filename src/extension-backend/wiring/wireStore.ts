@@ -49,11 +49,13 @@ export interface StoreWiringDeps {
   /** Ids of the connectors the user has enabled. */
   enabledConnectors: ReadonlySet<string>;
   logger?: Logger;
+  /** Opens the event store; injectable so the "driver missing" start-up can be exercised. */
+  openStore?: typeof openEventStore;
 }
 
 export async function wireStore(scope: WiringScope, deps: StoreWiringDeps): Promise<StoreWiring> {
   const { context, storageDir, started } = scope;
-  const { cfg, bundledManifest, enabledConnectors, logger = defaultLogger } = deps;
+  const { cfg, bundledManifest, enabledConnectors, logger = defaultLogger, openStore = openEventStore } = deps;
 
   const pricing = new PricingService(storageDir, bundledManifest, cfg.pricingManifestUrl);
   const currency = new CurrencyService(storageDir);
@@ -64,7 +66,7 @@ export async function wireStore(scope: WiringScope, deps: StoreWiringDeps): Prom
   pricing.startDailyRefresh();
   currency.startDailyRefresh();
 
-  const { store, unavailable } = await openEventStore(storageDir, { retentionDays: cfg.dataRetentionDays, logger });
+  const { store, unavailable } = await openStore(storageDir, { retentionDays: cfg.dataRetentionDays, logger });
   started.push(() => store.dispose());
   if (unavailable) {
     // Mallard keeps working on an in-memory store; say once why history will not persist.
