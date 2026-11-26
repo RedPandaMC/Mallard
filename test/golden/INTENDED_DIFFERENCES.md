@@ -1,9 +1,11 @@
 # Golden recordings: intended differences
 
-`test/golden/expected/` freezes what today's stack (DuckDB store, ingest-time pricing, JSON rules,
-`config.json`, `layout.ts`) produces for the synthetic fixtures in `test/golden/fixtures/`. The later
-streams re-implement `test/golden/pipeline.ts` against their own code and must reproduce every
-recording **except** the items below. Anything that differs and is not listed here is a regression.
+`test/golden/expected/` froze what the old stack (DuckDB store, ingest-time pricing, JSON rules,
+`config.json`, `layout.ts`) produced for the synthetic fixtures in `test/golden/fixtures/`. The later
+streams re-implemented `test/golden/pipeline.ts` against their own code and had to reproduce every
+recording **except** the items below. Anything that differed and is not listed here is a regression.
+Where a stream applied a difference it re-recorded the affected files (D18: layout, D19: alerts, **A3a:
+the data pipeline, see the section "A3a: the cutover" after the D entries**).
 
 Each entry says what is recorded today, what the refactor may change it to, and what to compare
 instead. IDs (`D1`...) are for cross-reference from PRs; `B1`... are bugs in today's behaviour that
@@ -14,13 +16,13 @@ the recordings pin (record current behaviour, do not fix in Phase 1a).
 | | |
 |---|---|
 | Fixtures | `test/golden/fixtures/` (made-up data). Regenerate with `npx tsx test/golden/generate-fixtures.ts`; `test/unit/golden/fixtures.test.ts` fails if the files drift from the generator. |
-| Harness | `test/golden/pipeline.ts`: `ingestFixtures`, `snapshot`/`snapshotRecord`, `exportCsv`, `exportJson`, `streamBatch`, `alertSequence`, `layoutVectors` (+ `usageSnapshot`, `compact`, `pricingVectors`). `goldens.ts` lists exactly what is recorded. |
-| Re-record | `npx tsx test/golden/record.ts` (or `bun run golden:record`). Needs DuckDB's `sqlite` extension (auto-downloaded once). Deterministic: re-running on an unchanged tree changes no file. `npx tsx test/golden/recordAlerts.ts` re-records ONLY `alerts*.json` (the alert sequence needs neither DuckDB nor the sqlite extension). |
+| Harness | `test/golden/pipeline.ts`: `ingestFixtures`, `snapshot`/`snapshotRecord`, `exportCsv`, `exportJson`, `streamBatch`, `alertSequence`, `layoutVectors` (+ `usageSnapshot`, `compact`, `pricingVectors`). `goldens.ts` lists exactly what is recorded. Since A3a it drives the real stack: the tailer-based connectors, `SqliteEventStore`, `SnapshotReader` + `UsageService`, `priceUsage`, `exportUsageData` and `buildStreamBatch`, with the frozen pricing inputs applied at read time. |
+| Re-record | `npx tsx test/golden/record.ts` (or `bun run golden:record`). Deterministic: re-running on an unchanged tree changes no file. `npx tsx test/golden/recordAlerts.ts` re-records ONLY `alerts*.json`. |
 | Check | `test/unit/golden/*.test.ts` recompute each golden in all six zones (UTC, America/Los_Angeles, Asia/Kolkata, Australia/Lord_Howe, Pacific/Auckland, Pacific/Chatham) and diff against `expected/`. They run in `npx c8 mocha` and under any ambient `TZ`. |
 | File names | `<name>.json` when the output is identical in all six zones, `<name>.<zone>.json` (`/` becomes `_`) when it depends on the zone. `canon()` sorts keys and rounds floats to 10 significant digits. |
-| Time | Zone pinned per call (`withTz`), `Date.now()` frozen (`withClock`), `new Date()` frozen only inside `buildStreamBatch` (`withFrozenDateSync`). Ingest passes run at 2026-11-02T06:00Z (backfill) and 06:30Z (live); snapshot `now`s are local wall times (`scenarios.ts`: main, month-end, month-start, dst-day, dst-midnight). |
+| Time | Zone pinned per call (`withTz`), `Date.now()` frozen (`withClock`), `new Date()` frozen only around `buildStreamBatch` (`withFrozenDateSync`; since A3a `sent_at` and the offset both come from that one instant). Ingest passes run at 2026-11-02T06:00Z (backfill) and 06:30Z (live); snapshot `now`s are local wall times (`scenarios.ts`: main, month-end, month-start, dst-day, dst-midnight). |
 | Ids | Copilot NDJSON ids embed `fileKeyOf(absolute path)`; the harness rewrites that key to `{otel.jsonl}`, `{otel-map.jsonl}`. A new stack that keeps the id format only needs the same relabelling (the key is a pure function of the path). |
-| Normalised | Order that DuckDB leaves unspecified is sorted before recording (see **U1**). |
+| Normalised | Order that DuckDB left unspecified is sorted before recording (see **U1**; the new engine orders ties by name itself). |
 
 Recorded names: `events` (mapped events, persisted rows, per-pass report), `snapshots` (SnapshotSourceData: 19 filters at `main`, 4 at each of four edge nows), `usage` (composed wire snapshot, 4 configurations), `export` (CSV + JSON), `stream-events` / `stream-envelope` (wire batches), `compaction` (rollup rows + snapshots), `branches`, `alerts` (built-in alerts, alert rules and restriction states over a 15-step series), `layout`, `pricing`.
 
@@ -133,6 +135,34 @@ Listed so Stream A1's `buildSnapshotSource` can be checked against `snapshots.*`
 - **After:** every flat rule is blocked while `elapsed <= cooldown`. The recording has no `sonnet-heavy` toast at 23:30. Nothing else moves.
 - **Compare instead:** `alertsGolden.test.ts` removes exactly that toast from the old table; `flatAlertsFrozen.test.ts` uses gaps 137 ms off any round number so frozen legacy answers never sit on the boundary.
 
+### A3a: the cutover (connectors, store, usage service, pricing and export on the node:sqlite stack) (applied)
+
+The recordings below were re-recorded with `npx tsx test/golden/record.ts` after checking, per file and in
+the zones compared, that the change is exactly the list here (`alerts*`, `layout` and `pricing` did not
+change). The proof that nothing else moved is layered: (1) `events`, `stream-events` and `compaction` were
+compared BY ID with the old recording (the list below is the complete set of differing ids and fields);
+(2) `test/unit/golden/snapshotSourceParity.test.ts` and `compactionParity.test.ts` recompute every recorded
+snapshot and compaction snapshot from the recorded `stored` rows with the pure engine (`buildSnapshotSource`,
+which A1 proved equal to the OLD recordings for the OLD rows), so the new `snapshots` and `compaction` files
+are the old ones plus exactly the changed rows; (3) `usage` is composed by the same `UsageService` code from
+that data (its diffs were checked to be the msg_late tokens, the extra rows and nothing else).
+
+| Recording | What changed, and why |
+|---|---|
+| `events` (`events`) | The rows as first seen: **+5 ids, -1 id**: `msg_old_late` (B2/D11), `mix-001` and `mix-002` (B3/D11), the two same-millisecond `gpt-4o` spans without a span id now keep both (**D24**: `...:1767870000000:gpt-4o` becomes `...:1767870000000:gpt-4o:6656` and `...:7002`); `map-007` has tokens 55/6 and the token cost 0.0001975 (B4/D11); `msg_b05` and `msg_m06` read `cacheCreationTokens: null` instead of 0 (**D22**). |
+| `events` (`stored`) | **D2** applied (cache, cache-creation and thinking tokens are there for every row, equal to `events`); **D9** applied: `msg_late` has 400 completion tokens, cost 0.0087 and surface `agent` (a later line of the message called a tool); the same +5/-1 ids as `events`. |
+| `events` (`passes`) | **D11**: `claude` backfill 73 to 72 (the complete last line without a newline, `msg_unterm`, waits for pass 2), live 6 to 8 (`msg_unterm` and `msg_old_late`); `copilot-otel` 62 to 63 (D24); `copilot-mixed` 0 to 2 and `empty` to `ok` (B3). |
+| `snapshots.*`, `usage.*`, `branches` | The numbers of the extra rows and the 395 tokens of `msg_late`: e.g. `branches.main` 151.55 to 157.55 (+6 credits of `msg_old_late`, alpha/main). `read.path` is derived from the filter now (`cache` means the empty filter, i.e. all of history), because there is one read path. |
+| `compaction.*` | **D3** (rolled rows carry cache, cache-creation and thinking tokens; costs equal the old ones to 1e-9), **D6** (counts are requests again: the snapshot counts are 166 instead of 149 stored rows), **D5** (zero-token days stay NULL instead of 0: `roll:2026-01-06:claude-sonnet-4.5:...`), and the rolled rows of the B2/B3/B7/B4 events (new `roll:2026-01-02:claude-sonnet-4-5-20250929:...` and `roll:2026-03-04:gpt-4o:...`; `roll:2026-01-08:gpt-4o:unattributed:inline:local` now sums both spans: 81/17 tokens, 0.66 credits; `roll:2026-03-03:gpt-4o:unattributed:inline:local` takes map-007's 55/6 tokens and token cost). **D4** did not occur: every merged Copilot row of the fixtures has a feed price. |
+| `export` | **D12** applied. CSV and JSON come from `exportUsageData`: the columns of today plus `requests`, `cacheReadTokens`, `cacheCreationTokens`, `thinkingTokens` (D2); numbers print as JavaScript does (`15`, not `15.0`); `costByCategory` stays a JSON text in both formats; the JSON file is newline-delimited objects as before. 166 rows instead of 162 (the ids above). |
+| `stream-events`, `stream-envelope` | **D13** applied. Every event is byte-identical to the old wire event for the ids both recordings have, EXCEPT `map-007` (B4), the two `cache_creation_tokens: 0` of `msg_b05` and `msg_m06` (**D22**) and the extra ids. The batch boundaries are the groups of new rows a connector pass hands to the exporter (**D23**): `eventCount` 73, 62, 8, 10, 6, 3 became 72, 63, 8, 2, 10, 8, 3 (`copilot-mixed` adds a batch of 2; the rest is D11 moving `msg_unterm` and adding `msg_old_late`). Envelope fields (`schema_version`, `instance_id`, `sent_at`, `tz_offset_minutes`) are equal. |
+
+- **D22 Explicit zero cache counts are not distinguishable from "not reported".** The store has NOT NULL integer columns defaulting to 0; the harness shows 0 as `null` (as the recordings do) and the wire sends a cache or thinking count only when it is above 0. So only the two rows with an explicit `cache_creation_input_tokens: 0` differ (`msg_b05`, `msg_m06`). Compare instead: every other cache and thinking count equal.
+- **D23 Wire batch boundaries.** Fresh rows are handed to the exporter in groups: whatever a connector pass stored, announced at the end of the pass (or earlier once 100 rows are waiting). The old recording grouped by connector pass too, so the boundaries only move where the contents moved. Compare instead: the flattened event list.
+- **D24 B7 fixed for NDJSON.** A Copilot span without a span id keys its id on `<file key>:<ts>:<model>:<byte offset of its line>`; spans with an id keep `<file key>:<span id>`. Rows of a SQLite span database have no offset and would still collide without a span id (none in the fixtures; `span_id` is the primary key of the table Copilot writes).
+- **Model ids are stored as logged** (`claude-sonnet-4-5-20250929`, `GPT-4o`): they are NOT run through `normalizeModelId` at ingest, because the wire event carries the model and the server groups by it; every price lookup normalises on its own. Normalising the stored id would change every `model` on the wire and every model filter value.
+- **B1, B2, B3, B4, B5 and B7 are fixed** (D9, D11, D13, D24). B6 was fixed by C-wire (D19). B8 is partly fixed (D5/D6: counts and cache tokens survive compaction; branch and language still roll away) and B9 stays as it was (D14: `dims` are scoped to the range, with the 365-day default for filtered reads).
+
 ---
 
 ## U. Unspecified order normalised in the recordings
@@ -161,6 +191,6 @@ None are fixed in Phase 1a. Where the new stack fixes one, the matching D entry 
 
 ## Environment notes
 
-- The Copilot span DB is read through DuckDB's `sqlite` extension, which is downloaded on first use. Offline, `test/unit/golden/pipeline.test.ts` skips (with a console note) instead of failing; `record.ts` refuses to run. The node:sqlite stack removes this dependency.
+- The Copilot span DB is read with `node:sqlite` (a read-only open); nothing is downloaded and the golden pipeline test no longer skips offline.
 - Baseline of this branch: `npx c8 mocha` has one pre-existing failure unrelated to the goldens (`WebhookProtocol — send() outcome matrix: returns retryable on 5xx and retries up to retries times` times out at 10 s in this sandbox).
-- `test/bench/baseline.duckdb.json` holds the DuckDB timing baseline (insert, snapshot reads, a 50 MB ingest, event-loop delay) with machine info; rerun with `bun run bench` on the target machine before comparing.
+- The DuckDB benchmark (`test/bench/benchmark.ts`, `baseline.duckdb.json`) was deleted with the DuckDB stack; `bun run bench:sqlite` and `bun run bench:ndjson` are the benchmarks now (baselines in `test/bench/`).

@@ -9,7 +9,7 @@ const hostConfig = {
   bundle: true,
   format: 'cjs',
   platform: 'node',
-  target: 'node20',
+  target: 'node22',
   // DuckDB ships a native (N-API) binding that cannot be bundled; load it from
   // node_modules at runtime. N-API is ABI-stable across Node and Electron.
   external: ['vscode', '@duckdb/node-api'],

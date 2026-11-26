@@ -66,7 +66,7 @@ bun run lint
 bun run test:unit      # pure logic tests
 bun run test:coverage  # tests with c8 coverage report
 bun run test           # integration tests in a real VS Code host
-bun run bench          # performance benchmarks (not run in CI)
+bun run bench:sqlite   # store and snapshot-read benchmarks (not run in CI); bench:ndjson for the log tailer
 bun run assets         # regenerate brand rasters from the source SVG art
 bun run docs:dev       # preview the documentation site
 ```
