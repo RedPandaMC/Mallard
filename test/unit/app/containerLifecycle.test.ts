@@ -8,7 +8,7 @@ import { AuthProvider } from '../../../src/extension-backend/export/AuthProvider
 import { SECRET_KEYS, isExportSecretKey } from '../../../src/extension-backend/app/credentials';
 import { PricingService } from '../../../src/extension-backend/pricing/PricingService';
 import { CurrencyService } from '../../../src/extension-backend/pricing/CurrencyService';
-import { EventStore } from '../../../src/extension-backend/store/EventStore';
+import { SqliteEventStore } from '../../../src/extension-backend/store/sqlite/SqliteEventStore';
 
 type SecretCb = (e: { key: string }) => void;
 
@@ -164,13 +164,13 @@ describe('buildContainer — failed startup cleans up after itself', () => {
     createExporter: AuthProvider.prototype.createExporter,
     pricingDispose: PricingService.prototype.dispose,
     currencyDispose: CurrencyService.prototype.dispose,
-    storeDispose: EventStore.prototype.dispose,
+    storeDispose: SqliteEventStore.prototype.dispose,
   };
   afterEach(() => {
     AuthProvider.prototype.createExporter = orig.createExporter;
     PricingService.prototype.dispose = orig.pricingDispose;
     CurrencyService.prototype.dispose = orig.currencyDispose;
-    EventStore.prototype.dispose = orig.storeDispose;
+    SqliteEventStore.prototype.dispose = orig.storeDispose;
   });
 
   it('disposes the refresh timers, the store and registered subscriptions when a later step throws', async () => {
@@ -184,7 +184,7 @@ describe('buildContainer — failed startup cleans up after itself', () => {
       disposed.push('currency');
       orig.currencyDispose.call(this);
     };
-    EventStore.prototype.dispose = function () {
+    SqliteEventStore.prototype.dispose = function () {
       disposed.push('store');
       orig.storeDispose.call(this);
     };

@@ -143,8 +143,28 @@ export function storeContract(name: string, make: StoreFactory): void {
         const lower = await store.insert([bump({ completionTokens: 100, promptTokens: 1 })]);
         assert.deepEqual([lower.inserted, lower.updated], [0, 0]);
         const [stored] = await exported(store);
-        assert.deepEqual(stored, { ...late, completionTokens: 400, thinkingTokens: 6 });
-        assert.equal(stored!.surface, 'chat');
+        // The line that called a tool made the message agent work; the rest of the row is as first seen.
+        assert.deepEqual(stored, { ...late, surface: 'agent', completionTokens: 400, thinkingTokens: 6 });
+      });
+
+      it('"agent" is sticky: a later tool-calling line upgrades a chat row even with no larger count, a later plain line never downgrades it', async () => {
+        await open();
+        const chat = ev({ id: 'claude:s', source: 'claude-code', surface: 'chat', promptTokens: 10, completionTokens: 5 });
+        await store.insert([chat]);
+        const upgrade = await store.insert([{ ...chat, surface: 'agent' }]);
+        assert.deepEqual([upgrade.inserted, upgrade.updated], [0, 1]);
+        assert.equal((await exported(store))[0]!.surface, 'agent');
+        const plain = await store.insert([{ ...chat, surface: 'chat', completionTokens: 9 }]);
+        assert.equal(plain.updated, 1, 'the larger count still counts');
+        assert.deepEqual((await exported(store)).map((e) => [e.surface, e.completionTokens]), [['agent', 9]]);
+        const same = await store.insert([{ ...chat, surface: 'agent' }]);
+        assert.deepEqual([same.inserted, same.updated], [0, 0], 'nothing new: no update');
+        // In one call too.
+        const merged = await store.insert([
+          ev({ id: 'claude:t', source: 'claude-code', surface: 'agent', promptTokens: 1, completionTokens: 1 }),
+          ev({ id: 'claude:t', source: 'claude-code', surface: 'chat', promptTokens: 1, completionTokens: 2 }),
+        ]);
+        assert.deepEqual(merged.fresh.map((e) => [e.surface, e.completionTokens]), [['agent', 2]]);
       });
 
       it('the Claude max handles NULL like the SQL guard: NULL < any positive count, NULL stays NULL below it', async () => {

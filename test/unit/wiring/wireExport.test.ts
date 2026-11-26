@@ -1,6 +1,8 @@
 import { strict as assert } from 'assert';
 import type * as vscode from 'vscode';
-import type { UsageEvent, UserConfig } from '../../../src/extension-backend/domain/types';
+import type { UserConfig } from '../../../src/extension-backend/domain/types';
+import type { InsertTap } from '../../../src/extension-backend/wiring/ingestSink';
+import { FROZEN } from '../../golden/frozen';
 import { readConfig } from '../../../src/extension-backend/config';
 import type { MallardConfig } from '../../../src/extension-backend/config';
 import { AuthProvider } from '../../../src/extension-backend/export/AuthProvider';
@@ -9,7 +11,7 @@ import type { StreamBatch } from '../../../src/extension-backend/export/payload'
 import { STREAM_BATCH_MAX_EVENTS } from '../../../src/extension-backend/export/payload';
 import { SECRET_KEYS } from '../../../src/extension-backend/app/credentials';
 import { streamInsertedEvents, wireExport } from '../../../src/extension-backend/wiring/wireExport';
-import { makeEvent, makeFakeConfig } from '../helpers';
+import { makeRaw, makeFakeConfig } from '../helpers';
 
 type SecretCb = (e: { key: string }) => void;
 
@@ -45,7 +47,7 @@ describe('wireExport', () => {
     };
 
     const started: Array<() => void> = [];
-    const store: { writer: { onInserted?: (events: UsageEvent[]) => void } } = { writer: {} };
+    const tap: InsertTap = {};
     const activationCfg = { ...readConfig(), server: { url: 'https://activation.example' } };
     /** The settings as they are NOW (what every rebuild reads). */
     let fresh: MallardConfig = { ...readConfig(), server: { url: 'https://fresh.example' } };
@@ -53,7 +55,7 @@ describe('wireExport', () => {
     return {
       context,
       started,
-      store,
+      tap,
       builds,
       secretCbs,
       userConfig,
@@ -66,7 +68,7 @@ describe('wireExport', () => {
       wire: () =>
         wireExport(
           { context, storageDir: '/unused', started },
-          { cfg: activationCfg, readConfig: () => fresh, userConfig, store },
+          { cfg: activationCfg, readConfig: () => fresh, userConfig, tap, pricing: { snapshot: () => FROZEN } },
         ),
     };
   }
@@ -174,15 +176,16 @@ describe('wireExport', () => {
   it('installs the ingest callback that streams fresh events to whichever exporter is current', async () => {
     const t = setup();
     const { exporter } = await t.wire();
-    assert.equal(typeof t.store.writer.onInserted, 'function');
+    assert.equal(typeof t.tap.onFresh, 'function');
 
-    t.store.writer.onInserted!([makeEvent({ ts: 1_000 })]);
+    t.tap.onFresh!([makeRaw({ ts: 1_000 })]);
     await tick();
     assert.equal(t.builds[0]!.exporter.batches.length, 1);
+    assert.equal(t.builds[0]!.exporter.batches[0]!.events[0]!.credits, 0.33, 'priced on the way out');
 
     exporter.scheduleRebuild();
     await tick();
-    t.store.writer.onInserted!([makeEvent({ ts: 2_000 })]);
+    t.tap.onFresh!([makeRaw({ ts: 2_000 })]);
     await tick();
     assert.equal(t.builds[0]!.exporter.batches.length, 1, 'the replaced exporter gets nothing more');
     assert.equal(t.builds[1]!.exporter.batches.length, 1, 'the replacement gets the next batch');
@@ -207,10 +210,10 @@ describe('streamInsertedEvents', () => {
     const sent: StreamBatch[] = [];
     const exporter: Exporter = { export: async (b) => void sent.push(b), dispose() {} };
     const events = Array.from({ length: STREAM_BATCH_MAX_EVENTS + 5 }, (_, i) =>
-      makeEvent({ id: `ev-${i}`, ts: 10_000 - i }),
+      makeRaw({ id: `ev-${i}`, ts: 10_000 - i }),
     );
 
-    streamInsertedEvents(() => exporter)(events);
+    streamInsertedEvents(() => exporter, () => FROZEN)(events);
     await tick();
 
     assert.equal(sent.length, 2);
@@ -225,9 +228,9 @@ describe('streamInsertedEvents', () => {
     const a: Exporter = { export: async () => void order.push('a'), dispose() {} };
     const b: Exporter = { export: async () => void order.push('b'), dispose() {} };
     let calls = 0;
-    const events = Array.from({ length: STREAM_BATCH_MAX_EVENTS + 1 }, (_, i) => makeEvent({ ts: i }));
+    const events = Array.from({ length: STREAM_BATCH_MAX_EVENTS + 1 }, (_, i) => makeRaw({ ts: i }));
 
-    streamInsertedEvents(() => (calls++ === 0 ? a : b))(events);
+    streamInsertedEvents(() => (calls++ === 0 ? a : b), () => FROZEN)(events);
     await tick();
 
     assert.deepEqual(order, ['a', 'b']);
@@ -242,7 +245,7 @@ describe('streamInsertedEvents', () => {
       dispose() {},
     };
 
-    assert.doesNotThrow(() => streamInsertedEvents(() => failing, logger)([makeEvent({ ts: 1 })]));
+    assert.doesNotThrow(() => streamInsertedEvents(() => failing, () => FROZEN, logger)([makeRaw({ ts: 1 })]));
     await tick();
 
     assert.equal(errors.length, 1);

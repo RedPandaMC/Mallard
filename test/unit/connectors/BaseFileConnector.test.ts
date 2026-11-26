@@ -308,7 +308,7 @@ describe('BaseFileConnector — lifecycle', () => {
     c.setTarget({ globs: [gone], allowedRoots: [dir], searchedDirs: [dir] });
     await c.start();
     assert.equal(c.getStatus(), 'empty');
-    assert.deepEqual(log.warnings, []);
+    assert.equal(log.warnings.length, 0);
 
     // A directory where a file is expected.
     const notAFile = path.join(dir, 'dir.jsonl');
@@ -414,7 +414,7 @@ describe('BaseFileConnector — a SQLite span database', () => {
     const db = path.join(dir, 'spans.db');
     c.setTarget({ kind: 'sqlite', dbPath: db, query: 'SELECT * FROM spans', allowedRoots: [dir], searchedDirs: [dir] });
     await c.start();
-    assert.deepEqual(log.warnings, []);
+    assert.equal(log.warnings.length, 0);
     assert.equal(c.getStatus(), 'empty');
 
     await fs.writeFile(db, 'this is not a database, just text that is long enough to be read as a header'.repeat(10));

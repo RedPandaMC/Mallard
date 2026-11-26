@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import type { IConfigService } from '../../src/extension-backend/app/ConfigService';
+import type { RawEvent } from '../../src/extension-backend/domain/contracts';
 import { DEFAULT_USER_CONFIG, SourceKind, Surface, UsageEvent, UserConfig } from '../../src/extension-backend/domain/types';
 import { VscodeHost } from '../../src/extension-backend/util/vscodeHost';
 
@@ -44,6 +45,28 @@ export function makeMemento(initial: Record<string, unknown> = {}): FakeMemento 
 }
 
 let counter = 0;
+
+/** A stored (unpriced) row with sensible defaults for tests. */
+export function makeRaw(partial: Partial<RawEvent> & { ts: number }): RawEvent {
+  counter += 1;
+  return {
+    id: `r${counter}`,
+    modelId: 'gpt-4o',
+    surface: 'chat',
+    source: 'local',
+    repo: null,
+    branch: null,
+    attribution: null,
+    language: null,
+    requests: 1,
+    promptTokens: null,
+    completionTokens: null,
+    cacheReadTokens: 0,
+    cacheCreationTokens: 0,
+    thinkingTokens: 0,
+    ...partial,
+  };
+}
 
 /** Build a UsageEvent with sensible defaults for tests. */
 export function makeEvent(partial: Partial<UsageEvent> & { ts: number }): UsageEvent {

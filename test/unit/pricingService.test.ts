@@ -52,7 +52,7 @@ function stubHttpsGet(routes: Record<string, unknown>): () => void {
   return () => { https.get = origGet; };
 }
 
-describe('PricingService — getters and allPrices', () => {
+describe('PricingService — getters', () => {
   it('exposes pricePerCredit and currentManifest from the bundled manifest', async () => {
     const dir = await tmpDir();
     try {
@@ -60,24 +60,6 @@ describe('PricingService — getters and allPrices', () => {
       assert.equal(svc.pricePerCredit, 0.04);
       assert.equal(svc.currentManifest, BUNDLED);
       assert.equal(svc.tokenPrices, undefined); // nothing loaded yet
-      svc.dispose();
-    } finally {
-      await fs.rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('allPrices maps manifest models to {modelId, multiplier}, defaulting missing to 1', async () => {
-    const dir = await tmpDir();
-    try {
-      const svc = new PricingService(dir, {
-        ...BUNDLED,
-        models: { 'gpt-4o': 2, 'weird': 'oops' as unknown as number },
-      });
-      const out = svc.allPrices();
-      assert.deepEqual(out, [
-        { modelId: 'gpt-4o', multiplier: 2 },
-        { modelId: 'weird', multiplier: 1 },
-      ]);
       svc.dispose();
     } finally {
       await fs.rm(dir, { recursive: true, force: true });
@@ -204,7 +186,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
     };
     const restore = stubHttpsGet({ 'openrouter.ai': openRouter });
     try {
-      const svc = new PricingService(dir, BUNDLED, ''); // empty remote URL → skip manifest refresh
+      const svc = new PricingService(dir, BUNDLED);
       await svc.load();
       await new Promise((r) => setTimeout(r, 100));
       assert.ok(svc.tokenPrices, 'token prices populated from OpenRouter');
@@ -249,34 +231,6 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('tryRemoteRefresh is a no-op when remoteUrl is empty', async () => {
-    const dir = await tmpDir();
-    const restore = stubHttpsGet({ 'raw.githubusercontent': { ...BUNDLED, pricePerCredit: 0.99 } });
-    try {
-      const svc = new PricingService(dir, BUNDLED, '');
-      await svc.load();
-      await new Promise((r) => setTimeout(r, 100));
-      assert.equal(svc.pricePerCredit, 0.04); // unchanged — empty URL skipped
-      svc.dispose();
-    } finally {
-      restore();
-      await fs.rm(dir, { recursive: true, force: true });
-    }
-  });
-});
-
-describe('PricingService — lifecycle and clearCache', () => {
-  it('startDailyRefresh + dispose clears the timer without throwing', async () => {
-    const dir = await tmpDir();
-    try {
-      const svc = new PricingService(dir, BUNDLED);
-      assert.doesNotThrow(() => svc.startDailyRefresh());
-      assert.doesNotThrow(() => svc.dispose());
-    } finally {
       await fs.rm(dir, { recursive: true, force: true });
     }
   });
@@ -380,29 +334,53 @@ describe('PricingService — setRemoteUrl (mallard.pricingManifestUrl applies li
     models: { 'gpt-4o': 3 },
   });
 
-  it('starts using a newly configured URL straight away, and stops fetching once it is cleared', async () => {
+  it('starts using a newly configured URL straight away, and a blank one means the default location', async () => {
     const dir = await tmpDir();
-    const restore = stubHttpsGet({ 'custom.example': fresh(0.07), 'other.example': fresh(0.2) });
+    const restore = stubHttpsGet({ 'custom.example': fresh(0.07), 'other.example': fresh(0.2), 'raw.githubusercontent': fresh(0.09), 'openrouter.ai': { data: [] } });
     try {
-      const svc = new PricingService(dir, BUNDLED, ''); // blank at startup: no remote refresh
+      const svc = new PricingService(dir, BUNDLED, 'https://custom.example/manifest.json');
       await svc.load();
-      assert.equal(svc.pricePerCredit, 0.04);
-
-      svc.setRemoteUrl('https://custom.example/manifest.json');
       await new Promise((r) => setTimeout(r, 100));
-      assert.equal(svc.pricePerCredit, 0.07, 'the new URL was fetched without a reload');
+      assert.equal(svc.pricePerCredit, 0.07, 'the URL given at start-up is used');
 
-      svc.setRemoteUrl('');
       svc.setRemoteUrl('https://other.example/manifest.json');
       await new Promise((r) => setTimeout(r, 100));
-      assert.equal(svc.pricePerCredit, 0.2, 'a later change replaces the earlier URL');
+      assert.equal(svc.pricePerCredit, 0.2, 'a later change replaces the earlier URL, without a reload');
 
       svc.setRemoteUrl('');
-      assert.equal(svc.pricePerCredit, 0.2, 'blank turns the remote refresh off and keeps the current manifest');
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(svc.pricePerCredit, 0.09, 'blank switches back to the default location (it does not turn the refresh off)');
+      svc.setRemoteUrl('   ');
       svc.dispose();
     } finally {
       restore();
       await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a blank URL at start-up refreshes from the default location (the setting default is blank)', async () => {
+    for (const blank of ['', '  ']) {
+      const dir = await tmpDir();
+      const hosts: string[] = [];
+      const origGet = https.get;
+      const restore = stubHttpsGet({ 'raw.githubusercontent': fresh(0.09), 'openrouter.ai': { data: [] } });
+      const stubbed = https.get;
+      https.get = ((url: unknown, ...rest: unknown[]) => {
+        hosts.push(String(url));
+        return (stubbed as (...a: unknown[]) => unknown)(url, ...rest);
+      }) as unknown as typeof https.get;
+      try {
+        const svc = new PricingService(dir, BUNDLED, blank);
+        await svc.load();
+        await new Promise((r) => setTimeout(r, 100));
+        assert.equal(svc.pricePerCredit, 0.09, `"${blank}" fetched the default manifest`);
+        assert.ok(hosts.some((h) => h.includes('raw.githubusercontent.com/RelativelyUnknown/mallard/main/media/pricing-manifest.json')), hosts.join('\n'));
+        svc.dispose();
+      } finally {
+        https.get = origGet;
+        restore();
+        await fs.rm(dir, { recursive: true, force: true });
+      }
     }
   });
 });
@@ -484,7 +462,7 @@ describe('PricingService — remote manifest hardening', () => {
   async function remoteLoad(manifestBody: string): Promise<{ svc: PricingService; cleanup(): Promise<void> }> {
     const dir = await tmpDir();
     const restore = stubHttpsRaw((u) => (u.includes('example.com') ? manifestBody : null));
-    const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json', 10);
+    const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json');
     await svc.load();
     await new Promise((r) => setTimeout(r, 100));
     return { svc, cleanup: async () => { svc.dispose(); restore(); await fs.rm(dir, { recursive: true, force: true }); } };
@@ -529,7 +507,7 @@ describe('PricingService — remote manifest hardening', () => {
     const dir = await tmpDir();
     const restore = stubHttpsRaw((u) => (u.includes('example.com') ? JSON.stringify(base) : null));
     try {
-      const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json', 10);
+      const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json');
       await svc.load();
       await new Promise((r) => setTimeout(r, 100));
       const cached = JSON.parse(await fs.readFile(path.join(dir, 'pricing-manifest.json'), 'utf8'));
@@ -551,7 +529,7 @@ describe('PricingService — remote manifest hardening', () => {
     );
     const restore = stubHttpsRaw(() => null);
     try {
-      const svc = new PricingService(dir, BUNDLED, '', 10);
+      const svc = new PricingService(dir, BUNDLED, '');
       await svc.load();
       assert.equal(svc.pricePerCredit, 0.04);
       svc.dispose();
@@ -569,7 +547,7 @@ describe('PricingService — remote manifest hardening', () => {
     );
     const restore = stubHttpsRaw(() => null);
     try {
-      const svc = new PricingService(dir, BUNDLED, '', 10);
+      const svc = new PricingService(dir, BUNDLED, '');
       await svc.load();
       assert.equal(svc.pricePerCredit, 0.06);
       svc.dispose();
@@ -581,14 +559,19 @@ describe('PricingService — remote manifest hardening', () => {
 });
 
 describe('PricingService — token prices at cold start', () => {
-  it('load() waits for the first token-price fetch, so the first ingest is priced', async () => {
+  it('load() does not block on the first token-price fetch: it returns at once, and the prices arrive and announce themselves', async () => {
     const dir = await tmpDir();
     const restore = stubHttpsRaw((u) => (u.includes('openrouter.ai') ? JSON.stringify(OPENROUTER_SONNET) : null));
     try {
-      const svc = new PricingService(dir, BUNDLED, '');
-      await svc.load(); // no extra wait: prices must already be there
-      assert.ok(svc.tokenPrices, 'token prices available right after load()');
+      const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json');
+      const announced: string[] = [];
+      svc.onDidChange((v) => announced.push(v));
+      const before = svc.version;
+      await svc.load();
+      await new Promise((r) => setTimeout(r, 100));
       assert.deepEqual(svc.tokenPrices!['claude-sonnet-4-5'], { input: 3e-6, output: 15e-6 });
+      assert.deepEqual(announced, [svc.version], 'rows are priced when read, so the late feed reprices history through one change event');
+      assert.notEqual(svc.version, before);
       svc.dispose();
     } finally {
       restore();
@@ -596,15 +579,15 @@ describe('PricingService — token prices at cold start', () => {
     }
   });
 
-  it('does not wait past the timeout for a feed that never answers', async () => {
+  it('does not wait for a feed that never answers', async () => {
     const dir = await tmpDir();
     const origGet = https.get;
     https.get = (() => ({ on() { return this; }, destroy() { return this; } })) as unknown as typeof https.get;
     try {
-      const svc = new PricingService(dir, BUNDLED, '', 40);
+      const svc = new PricingService(dir, BUNDLED);
       const t0 = Date.now();
       await svc.load();
-      assert.ok(Date.now() - t0 < 2_000, 'load() is bounded by the first-fetch wait');
+      assert.ok(Date.now() - t0 < 1_000, 'load() resolves without the feed');
       assert.equal(svc.tokenPrices, undefined);
       svc.dispose();
     } finally {
@@ -624,7 +607,7 @@ describe('PricingService — token prices at cold start', () => {
     );
     const restore = stubHttpsRaw(() => null);
     try {
-      const svc = new PricingService(dir, BUNDLED, '', 1000);
+      const svc = new PricingService(dir, BUNDLED, '');
       await svc.load();
       assert.deepEqual(svc.tokenPrices?.['claude-sonnet-4-5'], { input: 3e-6, output: 15e-6 });
       svc.dispose();
@@ -645,8 +628,10 @@ describe('PricingService — token prices at cold start', () => {
     );
     const restore = stubHttpsRaw((u) => (u.includes('openrouter.ai') ? JSON.stringify(OPENROUTER_SONNET) : null));
     try {
-      const svc = new PricingService(dir, BUNDLED, '', 1000);
+      const svc = new PricingService(dir, BUNDLED, '');
       await svc.load();
+      assert.equal(svc.tokenPrices?.['claude-sonnet-4-5']?.input, 9e-6, 'the stale cache serves until the refresh lands');
+      await new Promise((r) => setTimeout(r, 100));
       assert.equal(svc.tokenPrices?.['claude-sonnet-4-5']?.input, 3e-6);
       svc.dispose();
     } finally {
@@ -663,7 +648,7 @@ describe('PricingService — token prices at cold start', () => {
     );
     const restore = stubHttpsRaw(() => null);
     try {
-      const svc = new PricingService(dir, BUNDLED, '', 1000);
+      const svc = new PricingService(dir, BUNDLED, '');
       await svc.load();
       assert.equal(svc.tokenPrices, undefined);
       svc.dispose();
@@ -674,7 +659,7 @@ describe('PricingService — token prices at cold start', () => {
           prices: { good: { input: 1e-6, output: 2e-6 }, bad: { input: -1, output: 1 }, worse: 'x', nan: { input: null, output: 1 } },
         }),
       );
-      const svc2 = new PricingService(dir, BUNDLED, '', 1000);
+      const svc2 = new PricingService(dir, BUNDLED, '');
       await svc2.load();
       assert.deepEqual(Object.keys(svc2.tokenPrices ?? {}), ['good']);
       svc2.dispose();

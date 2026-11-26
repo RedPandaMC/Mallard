@@ -235,7 +235,8 @@ describe('PricingService.onDidChange', () => {
       const seen: string[] = [];
       svc.onDidChange((v) => seen.push(v));
       await svc.load();
-      assert.equal(seen.length, 1, 'the first fetch is waited for by load() and announced once');
+      await settle();
+      assert.equal(seen.length, 1, 'the first fetch (in the background) is announced once');
       assert.equal(seen[0], svc.version);
 
       const refresh = (svc as unknown as { tryTokenPricesRefresh(): Promise<void> }).tryTokenPricesRefresh.bind(svc);

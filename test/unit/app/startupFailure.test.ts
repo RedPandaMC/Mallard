@@ -108,16 +108,17 @@ describe('startup failure recovery', () => {
     assert.ok(shown >= 1);
   });
 
-  it('"Reset Mallard Data…" (and mallard.clearData) delete events.duckdb after confirmation, then reload', async () => {
+  it('"Reset Mallard Data…" (and mallard.clearData) delete events.sqlite after confirmation, then reload', async () => {
     const dir = await tmpDir();
-    await fs.writeFile(path.join(dir, 'events.duckdb'), 'db');
-    await fs.writeFile(path.join(dir, 'events.duckdb.wal'), 'wal');
+    await fs.writeFile(path.join(dir, 'events.sqlite'), 'db');
+    await fs.writeFile(path.join(dir, 'events.sqlite-wal'), 'wal');
+    await fs.writeFile(path.join(dir, 'events.sqlite-shm'), 'shm');
     await fs.writeFile(path.join(dir, 'config.json'), '{}');
     registerStartupFailure(makeContext(dir), 'corrupt', { show() {} });
 
     warningChoice = undefined; // user cancels the confirmation
     await handlers.get('mallard.clearData')!();
-    assert.deepEqual((await fs.readdir(dir)).sort(), ['config.json', 'events.duckdb', 'events.duckdb.wal']);
+    assert.deepEqual((await fs.readdir(dir)).sort(), ['config.json', 'events.sqlite', 'events.sqlite-shm', 'events.sqlite-wal']);
     assert.deepEqual(executed, []);
 
     warningChoice = 'Delete and reload';
@@ -135,7 +136,7 @@ describe('startup failure recovery', () => {
 
   it('choosing "Reset Mallard Data…" on the failure notice runs the same confirmed reset as mallard.clearData', async () => {
     const dir = await tmpDir();
-    await fs.writeFile(path.join(dir, 'events.duckdb'), 'db');
+    await fs.writeFile(path.join(dir, 'events.sqlite'), 'db');
     await fs.writeFile(path.join(dir, 'config.json'), '{}');
     registerStartupFailure(makeContext(dir), 'corrupt', { show() {} });
     await new Promise((r) => setImmediate(r)); // let the initial notice settle with no choice
@@ -184,16 +185,19 @@ describe('startup failure recovery', () => {
 
   it('deleteDatabaseFiles removes only the database files and tolerates absent ones', async () => {
     const dir = await tmpDir();
-    await fs.writeFile(path.join(dir, 'events.duckdb'), 'db');
-    assert.deepEqual(await deleteDatabaseFiles(dir), ['events.duckdb']);
+    await fs.writeFile(path.join(dir, 'events.sqlite'), 'db');
+    await fs.writeFile(path.join(dir, 'events.sqlite-shm'), 'shm');
+    await fs.writeFile(path.join(dir, 'events.duckdb'), 'the old database is not this recovery\'s business');
+    assert.deepEqual(await deleteDatabaseFiles(dir), ['events.sqlite', 'events.sqlite-shm']);
+    assert.deepEqual(await fs.readdir(dir), ['events.duckdb']);
     assert.deepEqual(await deleteDatabaseFiles(dir), []);
   });
 
   it('deleteDatabaseFiles logs and carries on when a database file cannot be deleted (not just absent)', async () => {
     const dir = await tmpDir();
     // A directory where the file should be: unlink() fails with EISDIR/EPERM, not ENOENT.
-    await fs.mkdir(path.join(dir, 'events.duckdb'));
-    await fs.writeFile(path.join(dir, 'events.duckdb.wal'), 'wal');
+    await fs.mkdir(path.join(dir, 'events.sqlite'));
+    await fs.writeFile(path.join(dir, 'events.sqlite-wal'), 'wal');
     const lines: string[] = [];
     const detach = defaultLogger.attachSink({ appendLine: (l) => void lines.push(l) });
     const warn = console.warn;
@@ -205,8 +209,8 @@ describe('startup failure recovery', () => {
       console.warn = warn;
       detach();
     }
-    assert.deepEqual(removed, ['events.duckdb.wal'], 'the undeletable entry is not reported as removed');
-    assert.equal(lines.filter((l) => l.includes('[warn]') && l.includes('could not delete events.duckdb')).length, 1);
-    assert.ok((await fs.stat(path.join(dir, 'events.duckdb'))).isDirectory());
+    assert.deepEqual(removed, ['events.sqlite-wal'], 'the undeletable entry is not reported as removed');
+    assert.equal(lines.filter((l) => l.includes('[warn]') && l.includes('could not delete events.sqlite')).length, 1);
+    assert.ok((await fs.stat(path.join(dir, 'events.sqlite'))).isDirectory());
   });
 });

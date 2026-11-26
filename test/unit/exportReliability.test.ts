@@ -12,14 +12,15 @@ import {
 } from '../../src/extension-backend/export/MetricExporter';
 import { ExportQueue, deleteQueueFiles, queueFileFor } from '../../src/extension-backend/export/ExportQueue';
 import { buildStreamBatch } from '../../src/extension-backend/export/payload';
-import { makeEvent } from './helpers';
+import { FROZEN } from '../golden/frozen';
+import { makeRaw } from './helpers';
 
 async function tmpDir(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), 'mallard-export-rel-'));
 }
 
 const serializer: MetricSerializer = { topic: 't', serialize: (b) => ({ n: b.sent_at }) };
-const batch = (n: number) => ({ ...buildStreamBatch([makeEvent({ ts: Date.now() - 1000 })]), sent_at: n });
+const batch = (n: number) => ({ ...buildStreamBatch([makeRaw({ ts: Date.now() - 1000 })], FROZEN), sent_at: n });
 
 describe('MetricExporter — dispose() mid-send does not silently drop the in-flight batch', () => {
   it('queues the batch when the send fails retryably because the exporter was disposed under it', async () => {
