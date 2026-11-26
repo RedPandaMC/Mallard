@@ -11,7 +11,7 @@
  *     is the synchronous work in between) next to `monitorEventLoopDelay`;
  *   - re-ingest of the same rows (every row already stored: the guarded no-op path);
  *   - `aggregateRange` over ~54k rows (50k raw + 4k rolled-up rows, 365 days) and over 30
- *     days, then `buildSnapshotSource` on the groups (what a dashboard refresh costs);
+ *     days, then the dashboard read through `SnapshotReader` (bounds, windows, `buildSnapshotSource`: what a refresh costs);
  *   - a compaction that rolls ~30k old rows.
  * Budgets (spike S2): p95 main-thread block per write batch under 50 ms at 2,000 rows,
  * snapshot read under 150 ms. The result and the verdict go to
@@ -23,7 +23,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { monitorEventLoopDelay } from 'perf_hooks';
 import type { RawEvent } from '../../src/extension-backend/domain/contracts';
-import { buildSnapshotSource } from '../../src/extension-backend/domain/snapshotSource';
+import { SnapshotReader } from '../../src/extension-backend/app/SnapshotReader';
 import { SqliteEventStore } from '../../src/extension-backend/store/sqlite/SqliteEventStore';
 import { DAY_MS } from '../../src/extension-backend/util/time';
 import { FROZEN } from '../golden/frozen';
@@ -224,8 +224,8 @@ async function main(): Promise<void> {
     const read30 = await repeat(REPEATS, () => store.aggregateRange({}, last30));
     const filtered = await repeat(REPEATS, () => store.aggregateRange({ models: [MODELS[0]!, MODELS[3]!], sources: ['claude-code'] }, full));
     const snapshot = await repeat(REPEATS, async () => {
-      const groups = await store.aggregateRange({}, full);
-      return buildSnapshotSource({ groups }, now, FROZEN);
+      // The dashboard's read path (SnapshotReader: bounds + 7-day windows + pricing); a fresh reader has no memo.
+      return new SnapshotReader(store, { snapshot: () => FROZEN }).read({}, now);
     });
     const groups365 = read365.last.length;
     const version = await repeat(1, async () => {
@@ -263,7 +263,7 @@ async function main(): Promise<void> {
         aggregateRange365d: { ms: read365.ms, longestBlock: read365.blocks },
         aggregateRange30d: { ms: read30.ms, longestBlock: read30.blocks },
         aggregateRange365dFiltered: { ms: filtered.ms, longestBlock: filtered.blocks },
-        snapshot365d: { note: 'aggregateRange + buildSnapshotSource', ms: snapshot.ms, longestBlock: snapshot.blocks },
+        snapshot365d: { note: 'SnapshotReader.read: timeBounds + aggregateRange + buildSnapshotSource', ms: snapshot.ms, longestBlock: snapshot.blocks },
         dataVersionPollMsPer1000: version.ms.p50,
       },
       compaction: { rolledRows: oldRows.length, rowsAfter: afterCompaction, ms: compaction.ms, blocks: compaction.blocks, eventLoopDelay: compaction.el },
