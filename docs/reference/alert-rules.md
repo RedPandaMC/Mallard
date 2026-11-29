@@ -22,6 +22,7 @@ Mallard validates the list as you type: a rule with a mistake is skipped and rep
 | Field | Required | Description |
 | --- | --- | --- |
 | `id` | yes | Unique identifier of the rule. Cooldowns are remembered under it; a repeated id is dropped. |
+| `title` | no | A friendly name for the alert: plain text, at most 80 characters. It leads the notification and names the restriction. Without one Mallard uses the [default title](#titles) of the metric. |
 | `metric` | yes | What to compare. See [Metrics](#metrics). |
 | `op` | yes | `>` `>=` `<` `<=` `==` or `!=`. |
 | `value` | yes | The number the metric is compared with. |
@@ -56,7 +57,33 @@ A metric that is unavailable (no data yet, no daily totals for `window7d.credits
 
 ## Notifications
 
-A notification is a warning toast with a fixed text: `<metric> <op> <value> (now <current>)`, for example `today.credits > 200 (now 213)`. `now` shows an integer as it is and anything else with two decimals.
+A notification is a warning toast. For your own rules it reads `<title> — now <value>, alert when <op> <threshold>`, with units, for example:
+
+```text
+Big day — now 213 credits, alert when > 200 credits
+```
+
+The built-in alerts have their own sentences (see [Built-in alerts](#builtin)).
+
+### Titles {#titles}
+
+Give a rule a `title` to say what it is for. A rule without one gets a readable title from its metric:
+
+| Metric | Default title | Values print as |
+| --- | --- | --- |
+| `today.credits` | Today's credits | `213 credits` (thousands separators: `1,250 credits`) |
+| `today.cost` | Today's cost | money in your display currency |
+| `month.credits` / `month.cost` | Credits this month / Cost this month | credits / money |
+| `budget.percentOfBudget` | Monthly budget used | `82%` |
+| `budget.percentOfIncluded` | Included credits used | `82%` |
+| `forecast.projectedCredits` / `forecast.projectedCost` | Projected credits this month / Projected cost this month | credits / money |
+| `velocity.creditsPerHour` | Credits per hour | `101 credits/hour` |
+| `window7d.credits` | Credits in the last 7 days | credits |
+| `currentBranchCredits` | Current branch credits | credits |
+| `model:<id>.credits` / `.cost` | `<id> credits` / `<id> cost` | credits / money |
+| `repo:<name>.credits` / `.cost` | `<name> credits` / `<name> cost` | credits / money |
+
+A title is plain text: no line breaks or control characters, and a rule with a title longer than 80 characters is skipped and reported like any other invalid rule. A blank title counts as none.
 
 ### Severity {#severity}
 
@@ -72,9 +99,9 @@ The cooldowns are saved in extension storage, so reloading the window does not r
 
 Rules whose ids end in `:<number>` with the same prefix (`month:1`, `month:2`, `month:3`) form an escalation ladder: when several of them match at once only the highest severity one is considered (the first on a tie), so crossing 300 credits notifies "over 300" and not also "over 200". Silent (`notify: false`) and `restrict` rules never join a ladder. The two built-in budget alerts are such a pair.
 
-## Built-in alerts
+## Built-in alerts {#builtin}
 
-The scalar settings are the built-in alerts, and they are evaluated as flat rules in front of yours:
+The scalar settings are the built-in alerts, and they are evaluated as flat rules in front of yours. Each has a friendly sentence:
 
 | Setting | Built-in rule | Cooldown | Severity |
 | --- | --- | --- | --- |
@@ -84,13 +111,21 @@ The scalar settings are the built-in alerts, and they are evaluated as flat rule
 | `mallard.alerts.velocityEnabled` and `velocityCreditsPerHour` above 0 | `builtin:velocity`: `velocity.creditsPerHour >= <setting>` | 1 h | warning |
 | `mallard.branchBudgets` entry for the current branch | `builtin:branch:<branch>`: `currentBranchCredits >= <cap>` | 4 h | warning |
 
+| Built-in rule | Notification |
+| --- | --- |
+| `builtin:budget:80` | `You've used 82% of your monthly budget` |
+| `builtin:budget:100` | `Monthly budget exceeded (105%)` |
+| `builtin:daily` | `Daily credit alert: 52 credits used today (limit 50)` |
+| `builtin:velocity` | `Spending fast: about 101 credits/hour (limit 100)` |
+| `builtin:branch:<branch>` | `Branch 'feature/x' reached its credit cap (210 of 200)` |
+
 Between 80 % and 100 % of the budget you get the 80 % toast, at or over 100 % only the "exceeded" one. `mallard.includedCredits` only colours the gauge. The velocity alert and `velocity.creditsPerHour` in your own rules are the same number.
 
 ## Restrictions {#restrictions}
 
 A rule with `"restrict": true` shows a popup with **Dismiss**, **Snooze 15m**, **Snooze 1h** and **Disable Mallard...** while it matches (plus the banner on the dashboard and the status bar). Restrictions are notification-level only: Mallard never disables Copilot or any extension and does not enforce anything. **Disable Mallard...** opens the Extensions view so you can do it yourself in one click. A restriction rule shows the popup instead of a toast.
 
-- The **first** matching `restrict` rule in the list wins. The popup and banner name its condition (for example `today.credits > 150`), not a changing value, so it opens once per restriction.
+- The **first** matching `restrict` rule in the list wins. The popup, status bar and banner name the rule's title and condition (for example `Today's credits > 150 credits`, or `Heavy day (Today's credits > 150 credits)` when the rule has a `title`), never a changing value, so it opens once per restriction.
 - Without `clearBelow` the restriction ends as soon as the rule stops matching.
 - With `clearBelow` it **holds** after the rule stops matching until the metric is below that number, and a rule whose metric is already below it does not start a restriction at all, so it cannot flap around the threshold.
 - A rule that is removed or no longer restricts ends its restriction at once. While the metric is unavailable a held restriction with `clearBelow` stays.

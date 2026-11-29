@@ -66,7 +66,7 @@ describe('wireAlerts', () => {
 
     assert.ok(alerts instanceof AlertService);
     alerts.process(alertSnapshot({ percentOfBudget: 1 }));
-    assert.deepEqual(shown, ['budget.percentOfBudget >= 1 (now 1)'], 'the config accessor reads the user config');
+    assert.deepEqual(shown, ['Monthly budget exceeded (100%)'], 'the config accessor reads the user config');
     assert.equal(s.started.length, 1);
     s.started[0]!();
   });

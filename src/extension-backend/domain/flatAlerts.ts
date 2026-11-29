@@ -110,11 +110,6 @@ export function flatRuleMatches(rule: FlatAlertRule, ctx: FlatContext): boolean 
   return compare(metricValue(rule.metric, ctx), rule.value, rule.op);
 }
 
-/** The rule's condition as text, without a current value: `today.credits > 80`. */
-export function flatRuleText(rule: Pick<FlatAlertRule, 'metric' | 'op' | 'value'>): string {
-  return `${rule.metric} ${rule.op} ${rule.value}`;
-}
-
 /** The toast text for a rule and the metric's current value (see `alertText.ts`); `currency` formats cost metrics. */
 export function flatAlertMessage(rule: FlatAlertRule, current: number | undefined, currency?: string): string {
   return flatAlertToast(rule, current, currency);

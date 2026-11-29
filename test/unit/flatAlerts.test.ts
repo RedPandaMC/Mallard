@@ -8,7 +8,6 @@ import {
   builtinFlatRules,
   evaluateFlatRules,
   flatAlertMessage,
-  flatRuleText,
   flatCooldownKey,
   flatCooldownMs,
   flatRuleMatches,
@@ -19,6 +18,7 @@ import {
   pruneCooldowns,
 } from '../../src/extension-backend/domain/flatAlerts';
 import type { FlatAlertMetric, FlatAlertRule } from '../../src/extension-backend/domain/contracts';
+import { formatMoney as money } from '../../src/extension-backend/domain/format';
 import { ctxOf, flatRule, ruleSnapshot } from './flatAlertsFixture';
 
 const H = 3_600_000;
@@ -95,13 +95,26 @@ describe('flat rules — comparison semantics (compare())', () => {
     assert.equal(flatRuleMatches(flatRule({ op: '!=', value: 100 }), noSnapshot), true);
   });
 
-  it('formats the fixed message: metric, operator, value and the current value', () => {
+  it('writes a friendly message: title (or the metric label), the value with its unit and the condition', () => {
     const r = flatRule({ metric: 'today.credits', op: '>', value: 10 });
-    assert.equal(flatAlertMessage(r, 95), 'today.credits > 10 (now 95)');
-    assert.equal(flatAlertMessage(r, 141.6), 'today.credits > 10 (now 141.60)');
-    assert.equal(flatAlertMessage(flatRule({ metric: 'budget.percentOfBudget', op: '>=', value: 0.8 }), 0.857), 'budget.percentOfBudget >= 0.8 (now 0.86)');
-    assert.equal(flatAlertMessage(flatRule({ metric: 'model:gpt-4.1.cost', op: '!=', value: 0 }), undefined), 'model:gpt-4.1.cost != 0 (now n/a)');
-    assert.equal(flatRuleText(flatRule({ metric: 'today.credits', op: '>', value: 10 })), 'today.credits > 10', 'the condition alone, no current value');
+    assert.equal(flatAlertMessage(r, 95), "Today's credits — now 95 credits, alert when > 10 credits");
+    assert.equal(flatAlertMessage(r, 1141.64), "Today's credits — now 1,141.6 credits, alert when > 10 credits");
+    assert.equal(flatAlertMessage({ ...r, title: 'Big day' }, 95), 'Big day — now 95 credits, alert when > 10 credits');
+    assert.equal(
+      flatAlertMessage(flatRule({ metric: 'budget.percentOfBudget', op: '>=', value: 0.8 }), 0.857),
+      'Monthly budget used — now 85.7%, alert when >= 80%',
+    );
+    assert.equal(flatAlertMessage(flatRule({ metric: 'model:gpt-4.1.cost', op: '!=', value: 0 }), undefined, 'USD'), 'gpt-4.1 cost — now n/a, alert when != $0.00');
+    assert.equal(flatAlertMessage(flatRule({ metric: 'today.cost', op: '>', value: 5 }), 7.5, 'EUR'), `Today's cost — now ${money(7.5, 'EUR')}, alert when > ${money(5, 'EUR')}`);
+  });
+
+  it('puts the snapshot currency in the toast of a cost rule', () => {
+    const snapshot = ruleSnapshot({ currency: 'EUR' });
+    const rules = [flatRule({ id: 'cost', metric: 'today.cost', op: '<', value: 1 })];
+    const { matches } = evaluateFlatRules(rules, ctxOf(snapshot), {}, JAN31_2200);
+    assert.equal(matches[0]!.message, `Today's cost — now ${money(0.48, 'EUR')}, alert when < ${money(1, 'EUR')}`);
+    const usd = evaluateFlatRules(rules, ctxOf(ruleSnapshot()), {}, JAN31_2200).matches[0]!.message;
+    assert.equal(usd, `Today's cost — now ${money(0.48, 'USD')}, alert when < ${money(1, 'USD')}`);
   });
 });
 
@@ -170,10 +183,10 @@ describe('evaluateFlatRules', () => {
     assert.deepEqual(
       matches.map((m) => [m.rule.id, m.severity, m.message, m.value, m.notify, m.restrict]),
       [
-        ['a', 'info', 'today.credits > 10 (now 12)', 12, true, false],
-        ['b', 'critical', 'month.credits >= 150 (now 150)', 150, false, false],
-        ['c', 'warning', 'budget.percentOfBudget < 1 (now 0.60)', 0.6, false, true],
-        ['d', 'warning', 'currentBranchCredits == 33 (now 33)', 33, true, false],
+        ['a', 'info', "Today's credits — now 12 credits, alert when > 10 credits", 12, true, false],
+        ['b', 'critical', 'Credits this month — now 150 credits, alert when >= 150 credits', 150, false, false],
+        ['c', 'warning', 'Monthly budget used — now 60%, alert when < 100%', 0.6, false, true],
+        ['d', 'warning', 'Current branch credits — now 33 credits, alert when == 33 credits', 33, true, false],
       ],
       'restrict and notify:false rules fire but do not toast',
     );
@@ -376,15 +389,15 @@ describe('builtinFlatRules', () => {
 
   it('budget: the 80 % and 100 % pair, 4 h each, only with a monthly budget', () => {
     assert.deepEqual(builtinFlatRules({ ...base, monthlyBudget: 20 }), [
-      { id: 'builtin:budget:80', metric: 'budget.percentOfBudget', op: '>=', value: 0.8, cooldown: '4h', severity: 'warning' },
-      { id: 'builtin:budget:100', metric: 'budget.percentOfBudget', op: '>=', value: 1, cooldown: '4h', severity: 'critical' },
+      { id: 'builtin:budget:80', title: 'Monthly budget: 80% used', metric: 'budget.percentOfBudget', op: '>=', value: 0.8, cooldown: '4h', severity: 'warning' },
+      { id: 'builtin:budget:100', title: 'Monthly budget exceeded', metric: 'budget.percentOfBudget', op: '>=', value: 1, cooldown: '4h', severity: 'critical' },
     ]);
     assert.deepEqual(builtinFlatRules({ ...base, monthlyBudget: -5 }), []);
   });
 
   it('daily: today.credits >= threshold, 24 h, only above zero', () => {
     assert.deepEqual(builtinFlatRules({ ...base, dailyCreditAlert: 50 }), [
-      { id: 'builtin:daily', metric: 'today.credits', op: '>=', value: 50, cooldown: '24h', severity: 'warning' },
+      { id: 'builtin:daily', title: 'Daily credit alert', metric: 'today.credits', op: '>=', value: 50, cooldown: '24h', severity: 'warning' },
     ]);
     assert.deepEqual(builtinFlatRules({ ...base, dailyCreditAlert: -1 }), []);
   });
@@ -393,7 +406,7 @@ describe('builtinFlatRules', () => {
     const velocity = (velocityEnabled: boolean, velocityCreditsPerHour: number) =>
       builtinFlatRules({ ...base, alerts: { velocityEnabled, velocityCreditsPerHour } });
     assert.deepEqual(velocity(true, 100), [
-      { id: 'builtin:velocity', metric: 'velocity.creditsPerHour', op: '>=', value: 100, cooldown: '1h', severity: 'warning' },
+      { id: 'builtin:velocity', title: 'Spending fast', metric: 'velocity.creditsPerHour', op: '>=', value: 100, cooldown: '1h', severity: 'warning' },
     ]);
     assert.deepEqual(velocity(false, 100), []);
     assert.deepEqual(velocity(true, 0), []);
@@ -402,7 +415,7 @@ describe('builtinFlatRules', () => {
   it('branch cap: only for the current branch, 4 h, id carries the branch', () => {
     const caps = { 'feature/x': 40, main: 0, other: 5 };
     assert.deepEqual(builtinFlatRules({ ...base, branchBudgets: caps }, 'feature/x'), [
-      { id: 'builtin:branch:feature/x', metric: 'currentBranchCredits', op: '>=', value: 40, cooldown: '4h', severity: 'warning' },
+      { id: 'builtin:branch:feature/x', title: "Branch 'feature/x' credit cap", metric: 'currentBranchCredits', op: '>=', value: 40, cooldown: '4h', severity: 'warning' },
     ]);
     assert.equal(builtinFlatRules({ ...base, branchBudgets: caps }, 'main')[0]?.value, 0, 'a cap of 0 is a cap (credits >= 0)');
     assert.deepEqual(builtinFlatRules({ ...base, branchBudgets: caps }, 'unlisted'), []);
@@ -482,6 +495,17 @@ describe('FlatAlertRuleSchema and parseFlatRules', () => {
   it('ignores unknown keys (a leftover legacy message)', () => {
     const r = parseFlatRules([{ ...good, message: 'x {{today.credits}}', extra: 1 }]);
     assert.deepEqual(r.rules, [good]);
+  });
+
+  it('keeps a title trimmed, drops a blank one, and rejects an over-long or multi-line one', () => {
+    assert.equal(parseFlatRules([{ ...good, title: '  Big day  ' }]).rules[0]!.title, 'Big day');
+    const blank = parseFlatRules([{ ...good, title: '   ' }]).rules[0]!;
+    assert.equal('title' in blank, false);
+    assert.deepEqual(parseFlatRules([{ ...good, title: 'x'.repeat(80) }]).errors, []);
+    const bad = parseFlatRules([{ ...good, title: 'x'.repeat(81) }, { ...good, id: 'b', title: 'a\nb' }, { ...good, id: 'c', title: 7 }]);
+    assert.deepEqual(bad.rules, []);
+    assert.match(bad.errors[0]!.message, /^title: title must be plain text of at most 80 characters/);
+    assert.equal(bad.errors.length, 3);
   });
 
   it('drops one bad rule, reports why, and keeps its siblings', () => {

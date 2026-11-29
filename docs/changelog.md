@@ -4,6 +4,14 @@
 
 ### Changed
 
+- **Friendly alert titles.** Alert notifications now read like sentences instead of
+  `budget.percentOfBudget >= 0.8 (now 0.82)`: "You've used 82% of your monthly
+  budget", "Daily credit alert: 52 credits used today (limit 50)", "Spending fast:
+  about 101 credits/hour (limit 100)". Rules in `mallard.alerts.rules` take an
+  optional `title` (up to 80 characters); without one the title comes from the
+  metric ("Today's credits"), with units (`82%`, `1,250 credits`, money in your
+  currency). The restriction popup, status bar and banner use the same words, still
+  without a changing value.
 - **VS Code 1.101 or newer is required.** Mallard's store is now `node:sqlite`,
   which ships inside VS Code's own Node runtime from 1.101 on. Older versions
   cannot load it; see

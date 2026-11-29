@@ -37,9 +37,11 @@ describe('evaluateFlatRestriction — picking the rule', () => {
     assert.equal(evaluateFlatRestriction([heavy, budget], at(100, 1.2)).active?.id, 'budget');
   });
 
-  it('reports a fixed-format reason with the current value', () => {
+  it('reports a stable reason: the label and the condition, never the current value', () => {
     const r = evaluateFlatRestriction([heavy], at(160));
-    assert.equal(r.reason, 'today.credits > 150 (now 160)');
+    assert.equal(r.reason, "Today's credits > 150 credits");
+    assert.equal(evaluateFlatRestriction([heavy], at(170)).reason, r.reason, 'the same reason at another value');
+    assert.equal(evaluateFlatRestriction([{ ...heavy, title: 'Heavy day' }], at(160)).reason, "Heavy day (Today's credits > 150 credits)");
     assert.equal(r.cleared, false);
     assert.equal(r.held, false);
   });
@@ -68,7 +70,7 @@ describe('evaluateFlatRestriction — clearing and hysteresis', () => {
     assert.equal(band.active?.id, 'budget');
     assert.equal(band.held, true);
     assert.equal(band.cleared, false);
-    assert.equal(band.reason, 'budget.percentOfBudget >= 1 (now 0.95)');
+    assert.equal(band.reason, 'Monthly budget used >= 100%');
     assert.deepEqual(band.matching, []);
     // exactly 0.9 is not below 0.9: still held; 0.8999 clears.
     assert.equal(evaluateFlatRestriction([budget], at(0, 0.9), 'budget').held, true);
@@ -115,7 +117,7 @@ describe('evaluateFlatRestriction — clearing and hysteresis', () => {
     const held = evaluateFlatRestriction([budget], ctxOf(null), 'budget');
     assert.equal(held.active?.id, 'budget');
     assert.equal(held.held, true);
-    assert.equal(held.reason, 'budget.percentOfBudget >= 1 (now n/a)');
+    assert.equal(held.reason, 'Monthly budget used >= 100%');
     // ... but one without clearBelow clears.
     assert.equal(evaluateFlatRestriction([heavy], ctxOf(null), 'heavy').cleared, true);
   });
@@ -132,7 +134,7 @@ describe('evaluateFlatRestriction — velocity rules need the alert history (B6)
   it('matches when the context is built with history', () => {
     const r = evaluateFlatRestriction([velocity], ctxOf(ruleSnapshot(), history, NOW));
     assert.equal(r.active?.id, 'fast');
-    assert.equal(r.reason, 'velocity.creditsPerHour > 1 (now 60)');
+    assert.equal(r.reason, 'Credits per hour > 1 credit/hour');
   });
 
   it('never matches without history, which is what the old reconcile (it passed none) did: B6', () => {

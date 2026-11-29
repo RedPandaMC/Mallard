@@ -103,7 +103,7 @@ describe('RestrictionEngine', () => {
     assert.equal(report.state.active, false, 'simulate must not apply');
     assert.equal(report.desired.active?.id, 'stop-at-50');
     assert.deepEqual(report.desired.matching.map((r) => r.id), ['stop-at-50']);
-    assert.equal(report.desired.reason, 'today.credits > 50 (now 100)');
+    assert.equal(report.desired.reason, "Today's credits > 50 credits");
     assert.deepEqual(report.rules, [RESTRICT_RULE]);
     assert.equal(engine.getState().active, false);
     engine.dispose();
@@ -134,15 +134,15 @@ describe('RestrictionEngine', () => {
     engine.dispose();
   });
 
-  it('the reason is the rule condition, and it is refreshed (with a change event) when the user edits the rule', async () => {
+  it('the reason is the rule label and condition, and it is refreshed (with a change event) when the user edits the rule', async () => {
     const dir = await tmpDir();
     const engine = new RestrictionEngine(dir);
     await engine.reconcile({ snapshot: snapshot(100), rules: [RESTRICT_RULE] });
-    assert.equal(engine.getState().reasonMessage, 'today.credits > 50');
+    assert.equal(engine.getState().reasonMessage, "Today's credits > 50 credits");
     const fired: RestrictionState[] = [];
     engine.onDidChange((s) => fired.push(s));
     await engine.reconcile({ snapshot: snapshot(100), rules: [{ ...RESTRICT_RULE, value: 40 }] });
-    assert.equal(engine.getState().reasonMessage, 'today.credits > 40');
+    assert.equal(engine.getState().reasonMessage, "Today's credits > 40 credits");
     assert.equal(fired.length, 1);
     engine.dispose();
   });

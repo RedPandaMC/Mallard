@@ -78,7 +78,7 @@ Add your own threshold alerts to the `mallard.alerts.rules` setting. A rule comp
 ]
 ```
 
-The notification text is fixed: `today.credits > 100 (now 113)`. See the [alert rules reference](../reference/alert-rules.md) for every metric, the built-in alerts and how your old `config.json` rules were converted.
+Give a rule a `title` for a friendlier notification: `Big day — now 113 credits, alert when > 100 credits`. Without one Mallard names it after the metric ("Today's credits"). The built-in alerts speak plainly: `You've used 82% of your monthly budget`, `Daily credit alert: 52 credits used today (limit 50)`. See the [alert rules reference](../reference/alert-rules.md) for every metric, the built-in alerts and how your old `config.json` rules were converted.
 
 ## Restriction popups
 

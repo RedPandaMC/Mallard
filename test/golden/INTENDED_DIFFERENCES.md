@@ -135,6 +135,11 @@ Listed so Stream A1's `buildSnapshotSource` can be checked against `snapshots.*`
 - **After:** every flat rule is blocked while `elapsed <= cooldown`. The recording has no `sonnet-heavy` toast at 23:30. Nothing else moves.
 - **Compare instead:** `alertsGolden.test.ts` removes exactly that toast from the old table; `flatAlertsFrozen.test.ts` uses gaps 137 ms off any round number so frozen legacy answers never sit on the boundary.
 
+### D25 Friendly alert titles (applied)
+- **Today (D15/D19 recording):** every toast was `<metric> <op> <value> (now <current>)` (`budget.percentOfBudget >= 0.8 (now 0.82)`) and a restriction's `reasonMessage` was the bare condition (`velocity.creditsPerHour > 1`).
+- **After:** `alerts*.json` re-recorded (`test/golden/recordAlerts.ts` only). Built-in toasts are sentences (`You've used 82% of your monthly budget`, `Monthly budget exceeded (101%)`, `Daily credit alert: 60 credits used today (limit 50)`, `Spending fast: about 101 credits/hour (limit 100)`, `Branch 'feature/x' reached its credit cap (41 of 40)`); a rule's toast is `<title> — now <value>, alert when <op> <threshold>` with units, where the title is the rule's own `title` or the metric's label (the converted legacy rules have none: `Today's credits — now 95 credits, alert when > 80 credits`). `reasonMessage` is the label (or title) plus the condition, never the live value (`Credits per hour > 1 credit/hour`, `Monthly budget used >= 100%`, `Today's credits > 150 credits`).
+- **Unchanged:** which rule fires at which step, the cooldowns, the restriction rule ids, `isRestricted` and every other golden. Compare rule ids, not text.
+
 ### A3a: the cutover (connectors, store, usage service, pricing and export on the node:sqlite stack) (applied)
 
 The recordings below were re-recorded with `npx tsx test/golden/record.ts` after checking, per file and in
