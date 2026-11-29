@@ -10,7 +10,7 @@ import * as vscode from 'vscode';
 import { MallardConfig, readCopilotOtel } from '../config';
 import { handleLegacyDatabase } from '../app/legacyDatabase';
 import type { IUsageStore } from '../domain/contracts';
-import type { PricingManifest } from '../domain/pricing';
+import type { PricingManifest, TokenPrices } from '../domain/pricing';
 import { ClaudeCodeConnector } from '../ingest/ClaudeCodeConnector';
 import { ConnectorRegistry } from '../ingest/ConnectorRegistry';
 import { CopilotConnector } from '../ingest/CopilotConnector';
@@ -20,6 +20,7 @@ import type { LogConnector } from '../ingest/LogConnector';
 import { WorkspaceFolderMatcher } from '../ingest/WorkspaceFolderMatcher';
 import { CurrencyService } from '../pricing/CurrencyService';
 import { PricingService } from '../pricing/PricingService';
+import { parseTokenPriceSnapshot } from '../pricing/tokenPriceSnapshot';
 import { openEventStore } from '../store/openEventStore';
 import { defaultLogger, Logger } from '../util/logger';
 import { createIngestSink } from './ingestSink';
@@ -46,6 +47,8 @@ export interface StoreWiringDeps {
   /** Settings snapshot taken at activation (feed URL, retention). */
   cfg: Pick<MallardConfig, 'pricingManifestUrl' | 'dataRetentionDays'>;
   bundledManifest: PricingManifest;
+  /** The per-token price snapshot shipped in the extension (`loadBundledTokenPrices`); none means the compiled-in list prices only. */
+  bundledTokenPrices?: TokenPrices;
   /** Ids of the connectors the user has enabled. */
   enabledConnectors: ReadonlySet<string>;
   logger?: Logger;
@@ -55,9 +58,9 @@ export interface StoreWiringDeps {
 
 export async function wireStore(scope: WiringScope, deps: StoreWiringDeps): Promise<StoreWiring> {
   const { context, storageDir, started } = scope;
-  const { cfg, bundledManifest, enabledConnectors, logger = defaultLogger, openStore = openEventStore } = deps;
+  const { cfg, bundledManifest, bundledTokenPrices, enabledConnectors, logger = defaultLogger, openStore = openEventStore } = deps;
 
-  const pricing = new PricingService(storageDir, bundledManifest, cfg.pricingManifestUrl);
+  const pricing = new PricingService(storageDir, bundledManifest, cfg.pricingManifestUrl, bundledTokenPrices);
   const currency = new CurrencyService(storageDir);
   started.push(() => pricing.dispose(), () => currency.dispose());
   // Independent (pricing feed vs FX feed) — load their local caches in parallel
@@ -118,5 +121,16 @@ export async function loadBundledManifest(context: Pick<vscode.ExtensionContext,
     return JSON.parse(Buffer.from(raw).toString('utf8')) as PricingManifest;
   } catch {
     return fallback;
+  }
+}
+
+/** The per-token price snapshot shipped inside the extension (`media/token-prices.json`), or none when it cannot be read. */
+export async function loadBundledTokenPrices(context: Pick<vscode.ExtensionContext, 'extensionUri'>): Promise<TokenPrices> {
+  const file = vscode.Uri.joinPath(context.extensionUri, 'media', 'token-prices.json');
+  try {
+    const raw = await vscode.workspace.fs.readFile(file);
+    return parseTokenPriceSnapshot(JSON.parse(Buffer.from(raw).toString('utf8')))?.prices ?? {};
+  } catch {
+    return {};
   }
 }

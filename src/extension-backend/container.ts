@@ -26,7 +26,7 @@ import { wireAlerts } from './wiring/wireAlerts';
 import { wireConfig } from './wiring/wireConfig';
 import { wireExport } from './wiring/wireExport';
 import { wireRestriction } from './wiring/wireRestriction';
-import { loadBundledManifest, wireStore } from './wiring/wireStore';
+import { loadBundledManifest, loadBundledTokenPrices, wireStore } from './wiring/wireStore';
 import { wireUsage } from './wiring/wireUsage';
 import { withStartupRollback } from './wiring/startupRollback';
 import type { WiringScope } from './wiring/scope';
@@ -59,12 +59,13 @@ export async function buildContainer(context: vscode.ExtensionContext): Promise<
 async function assembleContainer(scope: WiringScope): Promise<Container> {
   const { context, started } = scope;
   void initRepoAttribution();
-  const bundledManifest = await loadBundledManifest(context);
+  const [bundledManifest, bundledTokenPrices] = await Promise.all([loadBundledManifest(context), loadBundledTokenPrices(context)]);
   const cfg = readConfig();
 
   const { pricing, currency, store, tap, ingest, activeConnectors } = await wireStore(scope, {
     cfg,
     bundledManifest,
+    bundledTokenPrices,
     enabledConnectors: new Set(cfg.enabledConnectors),
   });
   const { userConfig, layout, githubSession, github, imported } = await wireConfig(scope, { pricing });

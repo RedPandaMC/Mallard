@@ -598,6 +598,7 @@
     "assets": "node scripts/render-assets.mjs",
     "docs:settings": "tsx scripts/gen-settings-docs.ts",
     "docs:settings:check": "tsx scripts/gen-settings-docs.ts --check",
+    "prices:refresh": "tsx scripts/refresh-prices.mjs",
     "docs:build": "vitepress build docs",
     "docs:dev": "vitepress dev docs"
   },
