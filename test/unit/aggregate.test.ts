@@ -15,15 +15,22 @@ import type { UsageEvent } from '../../src/extension-backend/domain/types';
 import { makeEvent } from './helpers';
 
 describe('aggregate', () => {
-  const d1 = new Date(2026, 5, 10, 9).getTime();
-  const d1b = new Date(2026, 5, 10, 15).getTime();
-  const d2 = new Date(2026, 5, 11, 9).getTime();
-
-  const events = [
-    makeEvent({ ts: d1, credits: 2, cost: 0.08, modelId: 'gpt-4o', surface: 'chat' }),
-    makeEvent({ ts: d1b, credits: 1, cost: 0.04, modelId: 'claude-sonnet-4', surface: 'inline' }),
-    makeEvent({ ts: d2, credits: 3, cost: 0.12, modelId: 'gpt-4o', surface: 'agent' }),
-  ];
+  // Built inside beforeEach, not when the file is loaded: these are local wall times, and the process time
+  // zone can change between loading and running (other tests switch it), which moved d1b to the next day.
+  let d1 = 0;
+  let d1b = 0;
+  let d2 = 0;
+  let events: UsageEvent[] = [];
+  beforeEach(() => {
+    d1 = new Date(2026, 5, 10, 9).getTime();
+    d1b = new Date(2026, 5, 10, 15).getTime();
+    d2 = new Date(2026, 5, 11, 9).getTime();
+    events = [
+      makeEvent({ ts: d1, credits: 2, cost: 0.08, modelId: 'gpt-4o', surface: 'chat' }),
+      makeEvent({ ts: d1b, credits: 1, cost: 0.04, modelId: 'claude-sonnet-4', surface: 'inline' }),
+      makeEvent({ ts: d2, credits: 3, cost: 0.12, modelId: 'gpt-4o', surface: 'agent' }),
+    ];
+  });
 
   it('buckets by day and sums credits/cost', () => {
     const days = aggregateBy(events, 'day');

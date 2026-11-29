@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
-      - name: Run Trivy (filesystem / IaC)
+      - name: Run Trivy (filesystem / IaC) and write the SARIF report
         uses: aquasecurity/trivy-action@c07df6fec6fa692e6fd1200d50aaa1fdd66f03c8 # master, pinned — was a floating branch ref
         with:
           scan-type: fs
@@ -69,10 +69,11 @@ jobs:
           output: trivy-iac.sarif
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          # Fail the job on HIGH/CRITICAL findings (the SARIF is still written and
-          # uploaded below, `if: always()`). Accepted findings go in .trivyignore
-          # with an expiry date and a reason.
-          exit-code: "1"
+          # This step only REPORTS. For `format: sarif` the action builds the report with ALL severities, so
+          # an exit code set here would fail the job on any LOW/MEDIUM finding too; the gate on HIGH and
+          # CRITICAL is the separate step below. Accepted findings go in .trivyignore with an expiry
+          # date and a reason.
+          exit-code: "0"
           # Exclude files that Trivy cannot evaluate correctly:
           #   patch-server-envfrom.yaml / patch-server-env.yaml — kustomize strategic-merge
           #     patches; each only lists env/envFrom, so Trivy sees an incomplete container
@@ -82,19 +83,16 @@ jobs:
           #     CHANGE_ME placeholders, not real credentials.
           skip-files: "src/server/k8s/openbao/patch-server-env.yaml,src/server/k8s/secrets.yaml.example,src/server/k8s/openbao/secrets.yaml.example"
 
-      - name: List the HIGH/CRITICAL Trivy findings
-        # Trivy writes only SARIF here, so a failed job said nothing about WHAT it found. Print each
-        # error-level result (rule, file:line, first 200 chars of the message) into the job log.
-        if: failure()
-        run: |
-          jq -r '.runs[].results[]? | select(.level == "error")
-            | "\(.ruleId)  \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine // 0)  \(.message.text | gsub("\n"; " ") | .[0:200])"' \
-            trivy-iac.sarif | sort | uniq -c | sort -rn | head -60
+      - name: Upload Trivy IaC SARIF
+        uses: github/codeql-action/upload-sarif@99df26d4f13ea111d4ec1a7dddef6063f76b97e9 # v4.37.0
+        if: always()
+        with:
+          sarif_file: trivy-iac.sarif
+          category: trivy-iac
 
-      - name: Show the HIGH/CRITICAL findings as a table
-        # Same scan as above, printed as a table and never failing: the SARIF filter above only sees
-        # results whose own level is "error", which is not always what trips the exit code.
-        if: failure()
+      - name: Fail on HIGH/CRITICAL findings (table in the log)
+        # The gate: same scan, limited to HIGH and CRITICAL, printed as a table so the job log names what
+        # failed it. Runs after the upload so the Security tab is filled even when this step fails.
         uses: aquasecurity/trivy-action@c07df6fec6fa692e6fd1200d50aaa1fdd66f03c8 # master, pinned — was a floating branch ref
         with:
           scan-type: fs
@@ -103,15 +101,8 @@ jobs:
           format: table
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: "0"
+          exit-code: "1"
           skip-files: "src/server/k8s/openbao/patch-server-env.yaml,src/server/k8s/secrets.yaml.example,src/server/k8s/openbao/secrets.yaml.example"
-
-      - name: Upload Trivy IaC SARIF
-        uses: github/codeql-action/upload-sarif@99df26d4f13ea111d4ec1a7dddef6063f76b97e9 # v4.37.0
-        if: always()
-        with:
-          sarif_file: trivy-iac.sarif
-          category: trivy-iac
 
   # ── Kubernetes manifest scan ────────────────────────────────────────────────
   # Runs on every PR and push; uses NSA + MITRE frameworks. Findings surface in

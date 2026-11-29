@@ -21,6 +21,10 @@ import { SqliteEventStore } from '../../../src/extension-backend/store/sqlite/Sq
 import { createIngestSink } from '../../../src/extension-backend/wiring/ingestSink';
 import { FROZEN } from '../../golden/frozen';
 
+/** The ingest keys and file lists use `/` on every platform (expandGlobs normalises Windows paths), so expectations built with path.join do too. */
+const fwd = (p: string): string => (path.sep === '\\' ? p.replace(/\\/g, '/') : p);
+
+
 const now = new Date('2026-01-15T10:00:00.000Z').getTime();
 const noopMatcher: IWorkspaceFolderMatcher = { resolve: () => undefined };
 const silent = { debug() {}, info() {}, warn() {}, error() {} };
@@ -100,7 +104,7 @@ describe('Copilot + Claude Code connector coexistence', () => {
       assert.equal(claudeCode.getStatus(), 'ok');
 
       // Each file has its own row: reading one never marks the other as read.
-      assert.deepEqual((await store.listIngestState()).map((s) => s.file).sort(), [otel, path.join(claudeDir, 's.jsonl')].sort());
+      assert.deepEqual((await store.listIngestState()).map((s) => s.file).sort(), [otel, path.join(claudeDir, 's.jsonl')].map(fwd).sort());
       const before = store.dataVersion();
       await Promise.all([copilot.start(), claudeCode.start()]);
       assert.equal(store.dataVersion(), before, 'a second pass finds nothing new');

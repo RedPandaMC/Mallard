@@ -11,6 +11,10 @@ import type { ParseContext, RowSource } from '../../../src/extension-backend/ing
 import type { IngestState, RawEvent } from '../../../src/extension-backend/domain/contracts';
 import type { Logger } from '../../../src/extension-backend/util/logger';
 
+/** The ingest keys and file lists use `/` on every platform (expandGlobs normalises Windows paths), so expectations built with path.join do too. */
+const fwd = (p: string): string => (path.sep === '\\' ? p.replace(/\\/g, '/') : p);
+
+
 // ── A concrete connector over a fake sink ──────────────────────────────────────
 
 function ev(id: string, over: Partial<RawEvent> = {}): RawEvent {
@@ -179,7 +183,7 @@ describe('BaseFileConnector — lifecycle', () => {
     await c.start();
     assert.deepEqual([...sink.rows.keys()].sort(), ['a1', 'a2', 'b1']);
     assert.equal(c.getStatus(), 'ok');
-    assert.deepEqual([...sink.states.keys()].sort(), [path.join(dir, 'a.jsonl'), path.join(dir, 'p', 'q', 'b.jsonl')].sort());
+    assert.deepEqual([...sink.states.keys()].sort(), [fwd(path.join(dir, 'a.jsonl')), fwd(path.join(dir, 'p', 'q', 'b.jsonl'))].sort());
     assert.ok(sink.flushes >= 1, 'the sink is told the pass is over');
     // Each line is handed over with the file and the byte offset of its first byte.
     const a = c.sources.filter((s) => s?.file.endsWith('a.jsonl')).map((s) => s!.lineStartOffset);
@@ -192,7 +196,7 @@ describe('BaseFileConnector — lifecycle', () => {
     c.setTarget(globOf(dir));
     await c.start();
     assert.deepEqual(sink.log, ['insert', 'state']);
-    const state = sink.states.get(path.join(dir, 'a.jsonl'))!;
+    const state = sink.states.get(fwd(path.join(dir, 'a.jsonl')))!;
     assert.equal(state.byteOffset, (await fs.stat(path.join(dir, 'a.jsonl'))).size);
   });
 
@@ -209,7 +213,7 @@ describe('BaseFileConnector — lifecycle', () => {
     await fs.appendFile(file, lines({ id: 'a2' }));
     await c.start();
     assert.deepEqual([...sink.rows.keys()], ['a1', 'a2']);
-    assert.equal(c.sources.filter((s) => s?.file === file).length, 2, 'a1 was parsed once, a2 once');
+    assert.equal(c.sources.filter((s) => s?.file === fwd(file)).length, 2, 'a1 was parsed once, a2 once');
   });
 
   it('a line still being written is left for the next pass, whole', async () => {
