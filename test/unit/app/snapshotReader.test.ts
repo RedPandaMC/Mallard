@@ -24,7 +24,7 @@ describe('SnapshotReader — the dashboard read on the store, priced at read tim
   });
   afterEach(async () => {
     await store.close();
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it('an empty store reads as all zeros, with nothing to filter by', async () => {

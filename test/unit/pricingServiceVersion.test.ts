@@ -116,7 +116,7 @@ describe('PricingService.version — content hash', () => {
       await edited.load();
       assert.notEqual(edited.version, loaded.version);
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -149,7 +149,7 @@ describe('PricingService.snapshot()', () => {
       assert.equal(after.version, svc.version);
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -166,7 +166,7 @@ describe('PricingService.onDidChange', () => {
       assert.deepEqual(seen, [svc.version]);
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -182,7 +182,7 @@ describe('PricingService.onDidChange', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -199,7 +199,7 @@ describe('PricingService.onDidChange', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -223,7 +223,7 @@ describe('PricingService.onDidChange', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -245,7 +245,7 @@ describe('PricingService.onDidChange', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -270,7 +270,7 @@ describe('PricingService.onDidChange', () => {
       assert.notEqual(seen[0], seen[1]);
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -285,7 +285,7 @@ describe('PricingService.onDidChange', () => {
       await svc.load();
       assert.equal(fired, 0);
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });

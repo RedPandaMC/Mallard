@@ -76,7 +76,7 @@ describe('PricingService — bundled token-price snapshot', () => {
   afterEach(async () => {
     net?.restore();
     net = undefined;
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it('serves the bundled prices from construction, as its own copy', () => {

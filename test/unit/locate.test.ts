@@ -280,7 +280,7 @@ describe('canonicalize', () => {
       const real = await canonicalize(dir);
       assert.equal(real, await fs.realpath(dir));
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -302,7 +302,7 @@ describe('canonicalize', () => {
       assert.equal(await canonicalize(link), await fs.realpath(dir));
     } finally {
       await fs.rm(link, { force: true });
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });

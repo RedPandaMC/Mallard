@@ -207,7 +207,7 @@ describe('MqttProtocol — mTLS cert handling', () => {
       p.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -273,7 +273,7 @@ describe('MqttProtocol — mTLS cert handling', () => {
       p.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 

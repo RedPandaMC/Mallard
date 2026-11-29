@@ -62,7 +62,7 @@ describe('PricingService — getters', () => {
       assert.equal(svc.tokenPrices, undefined); // nothing loaded yet
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -79,7 +79,7 @@ describe('PricingService — load() with cache', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -102,7 +102,7 @@ describe('PricingService — load() with cache', () => {
       assert.ok(svc.tokenPrices, 'cached token prices loaded');
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -122,7 +122,7 @@ describe('PricingService — load() with cache', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -150,7 +150,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -175,7 +175,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       https.get = origGet;
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -196,7 +196,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -215,7 +215,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -231,7 +231,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -248,7 +248,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       await svc.clearCache();
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -263,7 +263,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -282,7 +282,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -306,7 +306,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -321,7 +321,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -354,7 +354,7 @@ describe('PricingService — setRemoteUrl (mallard.pricingManifestUrl applies li
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -379,7 +379,7 @@ describe('PricingService — setRemoteUrl (mallard.pricingManifestUrl applies li
       } finally {
         https.get = origGet;
         restore();
-        await fs.rm(dir, { recursive: true, force: true });
+        await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       }
     }
   });
@@ -424,7 +424,7 @@ describe('PricingService — response size cap', () => {
       svc.dispose();
     } finally {
       stub.restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -465,7 +465,7 @@ describe('PricingService — remote manifest hardening', () => {
     const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json');
     await svc.load();
     await new Promise((r) => setTimeout(r, 100));
-    return { svc, cleanup: async () => { svc.dispose(); restore(); await fs.rm(dir, { recursive: true, force: true }); } };
+    return { svc, cleanup: async () => { svc.dispose(); restore(); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } };
   }
   const base = { version: 1, pricePerCredit: 0.07, updatedAt: '2026-06-01T00:00:00Z', models: { 'gpt-4o': 3 } };
 
@@ -516,7 +516,7 @@ describe('PricingService — remote manifest hardening', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -535,7 +535,7 @@ describe('PricingService — remote manifest hardening', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -553,7 +553,7 @@ describe('PricingService — remote manifest hardening', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -575,7 +575,7 @@ describe('PricingService — token prices at cold start', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -592,7 +592,7 @@ describe('PricingService — token prices at cold start', () => {
       svc.dispose();
     } finally {
       https.get = origGet;
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -613,7 +613,7 @@ describe('PricingService — token prices at cold start', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -636,7 +636,7 @@ describe('PricingService — token prices at cold start', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -665,7 +665,7 @@ describe('PricingService — token prices at cold start', () => {
       svc2.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });

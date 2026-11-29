@@ -70,7 +70,7 @@ describe('UsageService — start/refresh/fireAlerts/scheduleTimer', () => {
   });
   afterEach(async () => {
     ws.getConfiguration = origGetConfig;
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it('start() emits a snapshot, schedules the timer, and fires alerts without throwing', async () => {
@@ -216,7 +216,7 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
   });
   afterEach(async () => {
     ws.getConfiguration = origGetConfig;
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it('applies the config.json currency with a fallback FX rate of 1 when unknown', async () => {

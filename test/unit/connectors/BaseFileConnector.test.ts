@@ -135,7 +135,7 @@ beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mallard-base-'));
 });
 afterEach(async () => {
-  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 });
 
 const lines = (...objs: unknown[]): string => `${objs.map((o) => JSON.stringify(o)).join('\n')}\n`;

@@ -17,7 +17,7 @@ describe('expandGlobs', () => {
     await fs.mkdir(path.join(dir, 'dir.jsonl')); // a directory with a matching name is not a file
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const rel = (files: string[]): string[] => files.map((f) => slash(path.relative(dir, f)));

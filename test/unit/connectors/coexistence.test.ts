@@ -55,7 +55,7 @@ describe('Copilot + Claude Code connector coexistence', () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mallard-coexist-'));
   });
   afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it('use distinct connector ids', () => {

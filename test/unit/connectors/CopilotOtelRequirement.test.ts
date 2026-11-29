@@ -53,7 +53,7 @@ describe('CopilotOtelRequirement', () => {
       assert.ok(writes.some((w) => w[0] === 'otel.exporterType' && w[1] === 'file'));
       assert.ok(writes.some((w) => w[0] === 'otel.outfile' && String(w[1]).endsWith('copilot-otel.jsonl')));
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 

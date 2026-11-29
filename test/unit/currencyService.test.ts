@@ -77,7 +77,7 @@ describe('CurrencyService', () => {
       assert.deepEqual(svc.currentRates(), { USD: 1 });
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -95,7 +95,7 @@ describe('CurrencyService', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -115,7 +115,7 @@ describe('CurrencyService', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -134,7 +134,7 @@ describe('CurrencyService', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -145,7 +145,7 @@ describe('CurrencyService', () => {
       assert.doesNotThrow(() => svc.startDailyRefresh());
       assert.doesNotThrow(() => svc.dispose());
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -159,7 +159,7 @@ describe('CurrencyService', () => {
       await svc.clearCache();
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -176,7 +176,7 @@ describe('CurrencyService', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -196,7 +196,7 @@ describe('CurrencyService', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -215,7 +215,7 @@ describe('CurrencyService', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -233,7 +233,7 @@ describe('CurrencyService', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -247,7 +247,7 @@ describe('CurrencyService', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -261,7 +261,7 @@ describe('CurrencyService', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -276,7 +276,7 @@ describe('CurrencyService', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -315,7 +315,7 @@ describe('CurrencyService — response size cap', () => {
       svc.dispose();
     } finally {
       https.get = origGet;
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -336,7 +336,7 @@ describe('CurrencyService — stale cache and rate validation', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -359,7 +359,7 @@ describe('CurrencyService — stale cache and rate validation', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -377,7 +377,7 @@ describe('CurrencyService — stale cache and rate validation', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -392,7 +392,7 @@ describe('CurrencyService — stale cache and rate validation', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -410,7 +410,7 @@ describe('CurrencyService — stale cache and rate validation', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });

@@ -544,14 +544,22 @@ export class SqliteEventStore implements IUsageStore {
   private async rollChunk(chunkCutoff: number): Promise<void> {
     await this.db.transaction(async () => {
       const rolled = new Map<string, RawEvent>();
-      let n = 0;
-      for (const row of this.db.prepareFresh(`SELECT ${COLUMNS} FROM events WHERE ts < ? AND ${NOT_ROLLED}`).iterate(chunkCutoff)) {
-        const e = toEvent(row);
-        const id = rollId(e);
-        const add = toRolledRow(e, id);
-        const into = rolled.get(id);
-        rolled.set(id, into === undefined ? add : mergeRolledRow(into, add));
-        if (++n % ROLL_YIELD_ROWS === 0) await yieldToLoop();
+      // Keyset pages (rowid > last), never one iterator held open across `await yieldToLoop()`: on Node 22.15
+      // nothing keeps such a statement alive while the loop waits, it is garbage-collected and the next row
+      // fails with "statement has been finalized".
+      const page = this.db.prepare(`SELECT rowid AS rid, ${COLUMNS} FROM events WHERE ts < ? AND ${NOT_ROLLED} AND rowid > ? ORDER BY rowid LIMIT ?`);
+      for (let after = 0; ; ) {
+        const rows = page.all(chunkCutoff, after, intParam(ROLL_YIELD_ROWS));
+        for (const row of rows) {
+          const e = toEvent(row);
+          const id = rollId(e);
+          const add = toRolledRow(e, id);
+          const into = rolled.get(id);
+          rolled.set(id, into === undefined ? add : mergeRolledRow(into, add));
+        }
+        if (rows.length < ROLL_YIELD_ROWS) break;
+        after = num(rows[rows.length - 1]!['rid']);
+        await yieldToLoop();
       }
       const upsert = this.db.prepare(ROLL_UPSERT_SQL);
       for (const r of rolled.values()) {
