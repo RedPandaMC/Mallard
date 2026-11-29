@@ -2,6 +2,12 @@ name: Setup Bun + Node toolchain
 description: >
   Sets up Bun and Node, then installs dependencies with a frozen lockfile.
 
+inputs:
+  node-version:
+    description: Node version to install (a number, or an exact version such as 22.13.0).
+    required: false
+    default: "22"
+
 runs:
   using: composite
   steps:
@@ -13,7 +19,7 @@ runs:
     - name: Setup Node
       uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
-        node-version: 22
+        node-version: ${{ inputs.node-version }}
 
     - name: Install dependencies
       shell: bash

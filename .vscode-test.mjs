@@ -25,12 +25,19 @@ writeFileSync(
   })}\n`,
 );
 
-export default defineConfig({
-  files: 'out/test/integration/**/*.test.js',
-  version: 'stable',
-  env: { CLAUDE_CONFIG_DIR },
-  mocha: {
-    ui: 'bdd',
-    timeout: 20000,
-  },
-});
+// The oldest VS Code Mallard supports (`engines.vscode`, the first with `node:sqlite` unflagged) and
+// whatever stable is today: the whole integration suite runs against both.
+const MIN_VSCODE = '1.101.0';
+
+export default defineConfig(
+  [MIN_VSCODE, 'stable'].map((version) => ({
+    label: `vscode-${version}`,
+    files: 'out/test/integration/**/*.test.js',
+    version,
+    env: { CLAUDE_CONFIG_DIR },
+    mocha: {
+      ui: 'bdd',
+      timeout: 20000,
+    },
+  })),
+);
