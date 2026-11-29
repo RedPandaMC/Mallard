@@ -11,6 +11,7 @@ import { makeMemento } from '../helpers';
 import {
   COMPACT_INTERVAL_MS,
   loadBundledManifest,
+  loadBundledTokenPrices,
   scheduleCompaction,
   wireStore,
 } from '../../../src/extension-backend/wiring/wireStore';
@@ -56,6 +57,38 @@ describe('loadBundledManifest', () => {
 
     ws.fs = { readFile: async () => Buffer.from('{ not json') } as unknown as typeof ws.fs;
     assert.deepEqual(await loadBundledManifest(context), expected);
+  });
+});
+
+describe('loadBundledTokenPrices', () => {
+  const orig = ws.fs;
+  afterEach(() => {
+    ws.fs = orig;
+  });
+  const context = { extensionUri: vscode.Uri.file('/ext') } as unknown as vscode.ExtensionContext;
+
+  it('reads the prices of media/token-prices.json from the extension, dropping unusable entries', async () => {
+    const read: string[] = [];
+    ws.fs = {
+      readFile: async (uri: vscode.Uri) => {
+        read.push(uri.fsPath);
+        return Buffer.from(
+          JSON.stringify({ generatedAt: 't', source: 'openrouter', prices: { 'gpt-4.1': { input: 2e-6, output: 8e-6 }, broken: { input: 0, output: 1 } } }),
+        );
+      },
+    } as unknown as typeof ws.fs;
+
+    assert.deepEqual(await loadBundledTokenPrices(context), { 'gpt-4.1': { input: 2e-6, output: 8e-6 } });
+    assert.deepEqual(read, ['/ext/media/token-prices.json']);
+  });
+
+  it('is empty when the file is missing, malformed or not a snapshot', async () => {
+    ws.fs = { readFile: async () => { throw new Error('ENOENT'); } } as unknown as typeof ws.fs;
+    assert.deepEqual(await loadBundledTokenPrices(context), {});
+    ws.fs = { readFile: async () => Buffer.from('{ not json') } as unknown as typeof ws.fs;
+    assert.deepEqual(await loadBundledTokenPrices(context), {});
+    ws.fs = { readFile: async () => Buffer.from('{"prices": 5}') } as unknown as typeof ws.fs;
+    assert.deepEqual(await loadBundledTokenPrices(context), {});
   });
 });
 
@@ -110,9 +143,11 @@ describe('wireStore', () => {
         {
           cfg: { pricingManifestUrl: '', dataRetentionDays: 90 },
           bundledManifest: { version: 1, pricePerCredit: 0.04, updatedAt: '', models: {} },
+          bundledTokenPrices: { 'gpt-4.1': { input: 2e-6, output: 8e-6 } },
           enabledConnectors: new Set(['claude-code']),
         },
       );
+      assert.deepEqual(wired.pricing.tokenPrices, { 'gpt-4.1': { input: 2e-6, output: 8e-6 } }, 'the bundled snapshot is the pricing baseline');
 
       assert.deepEqual(wired.allConnectors.map((c) => c.id), ['copilot', 'claude-code']);
       assert.deepEqual(wired.activeConnectors.map((c) => c.id), ['claude-code']);

@@ -37,19 +37,19 @@ const OLD: Array<[string, string[], string, boolean]> = [
   ['02-01T09:35', ['builtin:budget:80', 'builtin:branch:feature/x'], 'restrict-snoozed', true],
 ];
 
-/** The fixed-format text a rule's toast starts with, by rule id. */
+/** The text a rule's toast starts with, by rule id (the friendly titles; the converted rules have no title of their own, so the metric's label). */
 const TOAST_OF: Record<string, string> = {
-  'builtin:budget:80': 'budget.percentOfBudget >= 0.8 (now ',
-  'builtin:budget:100': 'budget.percentOfBudget >= 1 (now ',
-  'builtin:daily': 'today.credits >= 50 (now ',
-  'builtin:velocity': 'velocity.creditsPerHour >= 100 (now ',
-  'builtin:branch:feature/x': 'currentBranchCredits >= 40 (now ',
-  'busy-day': 'today.credits > 80 (now ',
-  'month-escalation:1': 'month.credits > 200 (now ',
-  'month-escalation:2': 'month.credits > 260 (now ',
-  'month-escalation:3': 'month.credits > 300 (now ',
-  'sonnet-heavy': 'model:claude-sonnet-4-5-20250929.credits > 120 (now ',
-  'velocity-rule': 'velocity.creditsPerHour > 90 (now ',
+  'builtin:budget:80': "You've used ",
+  'builtin:budget:100': 'Monthly budget exceeded (',
+  'builtin:daily': 'Daily credit alert: ',
+  'builtin:velocity': 'Spending fast: about ',
+  'builtin:branch:feature/x': "Branch 'feature/x' reached its credit cap",
+  'busy-day': "Today's credits — now ",
+  'month-escalation:1': 'Credits this month — now 235 credits',
+  'month-escalation:2': 'Credits this month — now 300 credits',
+  'month-escalation:3': 'Credits this month — now 306 credits',
+  'sonnet-heavy': 'claude-sonnet-4-5-20250929 credits — now ',
+  'velocity-rule': 'Credits per hour — now ',
 };
 
 function ruleOfToast(text: string): string {
@@ -75,9 +75,12 @@ for (const tz of GOLDEN_TZS) {
       assert.deepEqual(recorded.map((s) => s.local.slice(5)), OLD.map((s) => s[0]));
     });
 
-    it('D15: every toast is the fixed format, "<metric> <op> <value> (now <current>)"', () => {
+    it('D25: a toast is a hand-written sentence (built-ins) or "<title> — now <value>, alert when <op> <threshold>" (rules), with units', () => {
       for (const s of recorded) {
-        for (const w of s.warnings) assert.match(w, /^\S+ (>|>=|<|<=|==|!=) -?[\d.]+ \(now -?[\d.]+\)$/, w);
+        for (const w of s.warnings) {
+          if (/^(You've used|Monthly budget exceeded|Daily credit alert|Spending fast|Branch ')/.test(w)) continue;
+          assert.match(w, /^.+ — now -?[\d,.]+ credits(\/hour)?, alert when (>|>=|<|<=|==|!=) -?[\d,.]+ credits(\/hour)?$/, w);
+        }
       }
     });
 
@@ -94,11 +97,11 @@ for (const tz of GOLDEN_TZS) {
 
     it('D7: the built-in velocity toast carries the least-squares rate, and fires where that rate crosses the threshold', () => {
       const at = (local: string) => recorded.find((s) => s.local.endsWith(local))!;
-      assert.ok(at('01-31T23:00').warnings.includes('velocity.creditsPerHour >= 100 (now 101.10)'));
+      assert.ok(at('01-31T23:00').warnings.includes('Spending fast: about 101 credits/hour (limit 100)'));
       // The same number the rule-based alert has always read; the old built-in said "about 100" (first to last).
-      assert.ok(at('01-31T23:00').warnings.includes('velocity.creditsPerHour > 90 (now 101.10)'));
+      assert.ok(at('01-31T23:00').warnings.includes('Credits per hour — now 101.1 credits/hour, alert when > 90 credits/hour'));
       // At 22:40 the least-squares rate (91.15) is under the built-in threshold of 100: only the rule fires.
-      assert.deepEqual(at('01-31T22:40').warnings, ['velocity.creditsPerHour > 90 (now 91.15)']);
+      assert.deepEqual(at('01-31T22:40').warnings, ['Credits per hour — now 91.2 credits/hour, alert when > 90 credits/hour']);
     });
 
     it('D8: the month rollover re-fires the 80 % alert on the first snapshot of the new month', () => {
@@ -144,10 +147,13 @@ for (const tz of GOLDEN_TZS) {
       );
     });
 
-    it('the restriction reason is the rule condition, without a value that would change with every snapshot', () => {
-      for (const s of recorded) {
-        if (s.restriction.active) assert.match(s.restriction.reasonMessage, /^\S+ (>|>=|<|<=|==|!=) -?[\d.]+$/);
-      }
+    it('the restriction reason is the metric label and the condition, without a value that would change with every snapshot', () => {
+      const reasons = new Set(recorded.filter((s) => s.restriction.active).map((s) => s.restriction.reasonMessage));
+      assert.deepEqual([...reasons].sort(), [
+        'Credits per hour > 1 credit/hour',
+        'Monthly budget used >= 100%',
+        "Today's credits > 150 credits",
+      ]);
     });
   });
 }

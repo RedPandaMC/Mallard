@@ -28,12 +28,13 @@ import { metricValue } from './alertMetrics';
 import type { FlatContext } from './alertMetrics';
 import { compare } from './compare';
 import type { FlatAlertRule } from './contracts';
-import { flatAlertMessage, flatRuleMatches } from './flatAlerts';
+import { flatRestrictionReason } from './alertText';
+import { flatRuleMatches } from './flatAlerts';
 
 export interface FlatRestrictionResult {
   /** The rule that restricts now, or null. */
   active: FlatAlertRule | null;
-  /** Fixed-format reason for `active` (its message with the current value), or null. */
+  /** Stable reason for `active`: its title or label plus its condition, never the current value (see `flatRestrictionReason`), or null. */
   reason: string | null;
   /** True when the rule in `previousRuleId` was restricting and nothing restricts any more. */
   cleared: boolean;
@@ -71,7 +72,7 @@ export function evaluateFlatRestriction(
   }
   return {
     active,
-    reason: active ? flatAlertMessage(active, metricValue(active.metric, ctx)) : null,
+    reason: active ? flatRestrictionReason(active, ctx.currency) : null,
     cleared: previousRuleId !== undefined && active === null,
     held,
     matching,

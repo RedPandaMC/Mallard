@@ -12,7 +12,6 @@ import * as vscode from 'vscode';
 import { buildFlatContext } from '../domain/alertMetrics';
 import type { HistorySample, MetricSnapshot } from '../domain/alertMetrics';
 import type { FlatAlertRule } from '../domain/contracts';
-import { flatRuleText } from '../domain/flatAlerts';
 import { evaluateFlatRestriction } from '../domain/flatRestriction';
 import type { FlatRestrictionResult } from '../domain/flatRestriction';
 import { DEFAULT_RESTRICTION_STATE, RestrictionState } from '../domain/types';
@@ -115,7 +114,7 @@ export class RestrictionEngine {
     // waits: `isRestricted()` honours it until it expires.
     if (state.active && state.userOverrideUntil && state.userOverrideUntil > now) return state;
 
-    const { active: wanted } = this.evaluate(input, now);
+    const { active: wanted, reason } = this.evaluate(input, now);
     if (!wanted) {
       // No rule wants to restrict — make sure the state is clean.
       if (state.active) {
@@ -126,10 +125,11 @@ export class RestrictionEngine {
       return this.state;
     }
 
-    // The reason is the rule's condition, not its current value: a value that
-    // changes with every snapshot would re-open the popup and re-announce the
-    // banner each time. It is refreshed when the user edits the rule.
-    const reasonMessage = flatRuleText(wanted);
+    // The reason is the rule's title and condition, not its current value: a
+    // value that changes with every snapshot would re-open the popup and
+    // re-announce the banner each time. It is refreshed when the user edits the
+    // rule (or changes the display currency of a cost threshold).
+    const reasonMessage = reason!;
     if (!state.active || state.ruleId !== wanted.id) {
       this.state = { version: 1, active: true, ruleId: wanted.id, reasonMessage, firedAt: now, userOverrideUntil: null };
       this.writeToDisk();

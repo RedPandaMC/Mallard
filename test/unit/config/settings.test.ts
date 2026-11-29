@@ -207,6 +207,12 @@ describe('settings table — alerts.rules (flat rules, validated per entry)', ()
     assert.deepEqual(out, [{ ...good, id: 'r1', notify: true, restrict: false, clearBelow: 120.5 }]);
   });
 
+  it('keeps a trimmed title and treats a blank one as none', () => {
+    const out = d.sanitize([{ ...good, id: 'a', title: '  Big day  ' }, { ...good, id: 'b', title: '   ' }, { ...good, id: 'c', title: 'x'.repeat(80) }], ctx().c);
+    assert.deepEqual(out.map((r) => r.title), ['Big day', undefined, 'x'.repeat(80)]);
+    assert.equal('title' in out[1]!, false);
+  });
+
   it('drops one bad entry (and says why, once per entry) while keeping its siblings', () => {
     const bad: Array<[unknown, RegExp]> = [
       [null, /not an object/],
@@ -227,6 +233,9 @@ describe('settings table — alerts.rules (flat rules, validated per entry)', ()
       [{ ...good, notify: 'yes' }, /"notify" is invalid/],
       [{ ...good, restrict: 1 }, /"restrict" is invalid/],
       [{ ...good, clearBelow: 'low' }, /"clearBelow" is invalid/],
+      [{ ...good, title: 5 }, /"title" is invalid/],
+      [{ ...good, title: 'x'.repeat(81) }, /"title" is invalid/],
+      [{ ...good, title: 'two\nlines' }, /"title" is invalid/],
     ];
     const { c, reports } = ctx();
     const out = d.sanitize([{ ...good, id: 'first' }, ...bad.map(([b]) => b), { ...good, id: 'last' }], c);

@@ -4,6 +4,20 @@
 
 ### Changed
 
+- **Token prices work offline from the first start, with no API key.** A snapshot of
+  per-token prices (`media/token-prices.json`) now ships in the extension as the
+  baseline under the on-disk cache and the daily live fetch from OpenRouter and
+  LiteLLM (both keyless). A weekly CI job (`bun run prices:refresh`) refreshes the
+  snapshot through a pull request, refusing a feed with too few models or a
+  price that moved by more than 10x. See the [pricing reference](./reference/pricing.md).
+- **Friendly alert titles.** Alert notifications now read like sentences instead of
+  `budget.percentOfBudget >= 0.8 (now 0.82)`: "You've used 82% of your monthly
+  budget", "Daily credit alert: 52 credits used today (limit 50)", "Spending fast:
+  about 101 credits/hour (limit 100)". Rules in `mallard.alerts.rules` take an
+  optional `title` (up to 80 characters); without one the title comes from the
+  metric ("Today's credits"), with units (`82%`, `1,250 credits`, money in your
+  currency). The restriction popup, status bar and banner use the same words, still
+  without a changing value.
 - **VS Code 1.101 or newer is required.** Mallard's store is now `node:sqlite`,
   which ships inside VS Code's own Node runtime from 1.101 on. Older versions
   cannot load it; see

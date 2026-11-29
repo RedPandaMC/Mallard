@@ -18,7 +18,8 @@
  * persists the state again when it changed. Without a `Memento` the state lives
  * in memory only.
  *
- * Every toast is a warning message with the fixed text of `flatAlertMessage`;
+ * Every toast is a warning message with the friendly text of `flatAlertMessage`
+ * (the rule's `title`, or a default from the metric, plus the condition);
  * rules with `notify: false` and restriction rules (which get the restriction
  * popup instead) stay silent but still keep their cooldown.
  */

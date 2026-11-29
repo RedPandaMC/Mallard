@@ -324,8 +324,8 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
     svc.onAlertFired(({ message }) => fired.push(message));
     await svc.start();
     await new Promise((r) => setTimeout(r, 100));
-    assert.ok(warnings.some((w) => w === 'today.credits > 0 (now 10)'), 'alert warning fired');
-    assert.ok(fired.some((m) => m === 'today.credits > 0 (now 10)'), 'onAlertFired fired for UI surfaces (e.g. sidebar gauge pulse)');
+    assert.ok(warnings.some((w) => w === "Today's credits — now 10 credits, alert when > 0 credits"), 'alert warning fired');
+    assert.ok(fired.some((m) => m === "Today's credits — now 10 credits, alert when > 0 credits"), 'onAlertFired fired for UI surfaces (e.g. sidebar gauge pulse)');
     svc.dispose();
   });
 });

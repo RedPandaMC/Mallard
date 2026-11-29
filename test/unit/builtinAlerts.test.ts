@@ -46,7 +46,7 @@ describe('built-in alerts — budget', () => {
   it('fires the exceeded alert at 100% when monthlyBudget is set', () => {
     const r = fire(cfg({ monthlyBudget: 20 }), { percentOfBudget: 1.0 });
     assert.deepEqual(r.ids, ['builtin:budget:100']);
-    assert.deepEqual(r.messages, ['budget.percentOfBudget >= 1 (now 1)']);
+    assert.deepEqual(r.messages, ['Monthly budget exceeded (100%)']);
   });
 
   it('fires the 80% alert (not yet 100%)', () => {
@@ -96,7 +96,7 @@ describe('built-in alerts — daily credit threshold', () => {
   const config = cfg({ dailyCreditAlert: 100 });
 
   it('fires when today.credits >= threshold (exactly at it too), not below', () => {
-    assert.deepEqual(fire(config, { todayCredits: 150 }).messages, ['today.credits >= 100 (now 150)']);
+    assert.deepEqual(fire(config, { todayCredits: 150 }).messages, ['Daily credit alert: 150 credits used today (limit 100)']);
     assert.deepEqual(fire(config, { todayCredits: 100 }).ids, ['builtin:daily']);
     assert.deepEqual(fire(config, { todayCredits: 99 }).ids, []);
   });
@@ -122,7 +122,7 @@ describe('built-in alerts — velocity (least-squares, D7)', () => {
   ];
 
   it('fires when the rate is at or above the threshold, and not for a hair less', () => {
-    assert.deepEqual(fire(on(50), {}, { history: hourly(60) }).messages, ['velocity.creditsPerHour >= 50 (now 60)']);
+    assert.deepEqual(fire(on(50), {}, { history: hourly(60) }).messages, ['Spending fast: about 60 credits/hour (limit 50)']);
     assert.deepEqual(fire(on(50), {}, { history: hourly(50) }).ids, ['builtin:velocity'], 'exactly 50 credits/hour meets a threshold of 50');
     assert.deepEqual(fire(on(50), {}, { history: hourly(49.99) }).ids, []);
   });
@@ -143,7 +143,7 @@ describe('built-in alerts — velocity (least-squares, D7)', () => {
     const history = [at(0, 0), at(30, 5), at(40, 10), at(45, 15), at(60, 100)];
     const r = fire(on(100), {}, { history, now: NOW + 60 * 60_000 });
     assert.deepEqual(r.ids, []);
-    assert.deepEqual(fire(on(80), {}, { history, now: NOW + 60 * 60_000 }).messages, ['velocity.creditsPerHour >= 80 (now 80.25)']);
+    assert.deepEqual(fire(on(80), {}, { history, now: NOW + 60 * 60_000 }).messages, ['Spending fast: about 80 credits/hour (limit 80)']);
   });
 
   it('respects a 1 h cooldown', () => {
@@ -160,7 +160,7 @@ describe('built-in alerts — branch caps', () => {
   it('fires when currentBranchCredits >= cap for the current branch', () => {
     const r = fire(config, { branch: 'feature/x', branchCredits: 41 });
     assert.deepEqual(r.ids, ['builtin:branch:feature/x']);
-    assert.deepEqual(r.messages, ['currentBranchCredits >= 40 (now 41)']);
+    assert.deepEqual(r.messages, ["Branch 'feature/x' reached its credit cap (41 of 40)"]);
     assert.deepEqual(fire(config, { branch: 'feature/x', branchCredits: 40 }).ids, ['builtin:branch:feature/x']);
   });
 

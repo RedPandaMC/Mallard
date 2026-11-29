@@ -37,12 +37,12 @@ function setup(config: UserConfig = cfg(), state?: FakeMemento) {
 
 describe('AlertService', () => {
   describe('built-in alerts', () => {
-    it('shows a warning with the fixed message and fires onAlertFired once, then respects the cooldown', () => {
+    it('shows a warning with the friendly message and fires onAlertFired once, then respects the cooldown', () => {
       const config = cfg({ monthlyBudget: 100 });
       const { service, shown, fired } = setup(config);
 
       service.process(alertSnapshot({ percentOfBudget: 1.2 }), { now: T0, config });
-      assert.deepEqual(shown, ['budget.percentOfBudget >= 1 (now 1.20)']);
+      assert.deepEqual(shown, ['Monthly budget exceeded (120%)']);
       assert.deepEqual(fired, shown);
 
       service.process(alertSnapshot({ percentOfBudget: 1.2 }), { now: T0 + HOUR, config });
@@ -60,7 +60,7 @@ describe('AlertService', () => {
       assert.deepEqual(shown, [], 'one sample is not enough to estimate a rate');
 
       service.process(alertSnapshot({ todayCredits: 60 }), { now: T0 + HOUR / 2, config });
-      assert.deepEqual(shown, ['velocity.creditsPerHour >= 50 (now 120)']);
+      assert.deepEqual(shown, ['Spending fast: about 120 credits/hour (limit 50)']);
     });
 
     it('forgets samples older than an hour', () => {
@@ -80,7 +80,7 @@ describe('AlertService', () => {
       service.process(alertSnapshot({ branch: 'main', branchCredits: 90 }), { now: T0, config });
       assert.deepEqual(shown, [], 'no cap for main');
       service.process(alertSnapshot({ branch: 'feature/x', branchCredits: 41 }), { now: T0 + 1, config });
-      assert.deepEqual(shown, ['currentBranchCredits >= 40 (now 41)']);
+      assert.deepEqual(shown, ["Branch 'feature/x' reached its credit cap (41 of 40)"]);
     });
   });
 
@@ -93,7 +93,7 @@ describe('AlertService', () => {
 
       service.process(alertSnapshot({ percentOfBudget: 1.5, todayCredits: 20 }), { now: T0, config });
 
-      assert.deepEqual(shown, ['budget.percentOfBudget >= 1 (now 1.50)', 'today.credits > 10 (now 20)']);
+      assert.deepEqual(shown, ['Monthly budget exceeded (150%)', "Today's credits — now 20 credits, alert when > 10 credits"]);
       assert.deepEqual(fired, shown);
     });
 
