@@ -64,7 +64,8 @@ export async function tempDir(prefix = 'mallard-sq-'): Promise<string> {
 }
 
 export async function removeDir(dir: string): Promise<void> {
-  await fs.promises.rm(dir, { recursive: true, force: true });
+  // A killed child process can hold its file handles for a moment longer on Windows (EBUSY/EPERM): Node retries.
+  await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 /** A busy-retry setup that never really sleeps. */

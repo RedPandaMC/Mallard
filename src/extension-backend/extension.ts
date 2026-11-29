@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as path from 'path';
 import { watchReloadRequiredSettings } from './util/reloadPrompt';
 import { buildContainer, Container } from './container';
 import {
@@ -317,8 +318,13 @@ function registerCommands(context: vscode.ExtensionContext, c: Container): void 
       title: 'Export Mallard Usage Data',
     });
     if (!saveUri) return;
-    const ext = saveUri.fsPath.split('.').pop()?.toLowerCase();
-    const format = ext === 'json' ? ('json' as const) : ('csv' as const);
+    // The export streams through Node's fs, which only reaches `file:` URIs (the extension host's own disk,
+    // which is the remote machine under Remote-SSH/WSL/Dev Containers); a virtual-filesystem URI has no path to write.
+    if (saveUri.scheme !== 'file') {
+      void vscode.window.showErrorMessage(`Mallard: cannot export to ${saveUri.toString()}; choose a folder on the machine VS Code is running on.`);
+      return;
+    }
+    const format = path.extname(saveUri.fsPath).toLowerCase() === '.json' ? ('json' as const) : ('csv' as const);
     const rows = await exportUsageData(saveUri.fsPath, format, store, pricing.snapshot());
     void vscode.window.showInformationMessage(`Mallard: ${rows} rows exported to ${saveUri.fsPath}`);
   });

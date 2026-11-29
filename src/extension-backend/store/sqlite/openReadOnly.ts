@@ -45,6 +45,19 @@ const defaultProbe = (db: Db): void => {
   db.get('SELECT count(*) AS c FROM sqlite_master');
 };
 
+/**
+ * Removes the temp directory. Windows refuses to delete a file a scanner or the search indexer has
+ * just opened (EBUSY/EPERM): Node retries that, and a directory that still cannot go is left to the
+ * OS temp cleanup rather than failing a read that already succeeded.
+ */
+function removeTempDir(dir: string): void {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  } catch {
+    // best effort: a leftover temp directory is harmless
+  }
+}
+
 export function openReadOnly(file: string, opts: OpenReadOnlyOptions = {}): ReadOnlyHandle {
   const probe = opts.probe ?? defaultProbe;
   const open = (target: string): Db => Db.open(target, { readOnly: true, ...(opts.loader ? { loader: opts.loader } : {}) });
@@ -73,7 +86,7 @@ export function openReadOnly(file: string, opts: OpenReadOnlyOptions = {}): Read
     mode,
     close: () => {
       db.close();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTempDir(dir);
     },
   });
   try {
@@ -92,7 +105,7 @@ export function openReadOnly(file: string, opts: OpenReadOnlyOptions = {}): Read
     return handle(verified(copy, 'copy'), 'copy');
   } catch (err) {
     direct.close();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
     throw err;
   }
 }

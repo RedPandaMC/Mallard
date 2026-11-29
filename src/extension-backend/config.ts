@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { readSettings, SettingValues } from './config/settings';
 import { PaletteMode } from './domain/types';
+import { expandHome } from './util/paths';
 import { readSetting } from './util/vscodeSettings';
 
 /**
@@ -95,7 +96,8 @@ export function readCopilotOtel(): CopilotOtelSource {
   const exporterType = String(copilot.get('otel.exporterType', '') ?? '');
   const outfile = String(copilot.get('otel.outfile', '') ?? '');
   const override = readConfig().copilotOtelPath;
-  const resolved = override || (exporterType === 'file' ? outfile : '');
+  const configured = override || (exporterType === 'file' ? outfile : '');
+  const resolved = configured ? expandHome(configured) : '';
   if (!resolved) return { kind: 'none', path: '' };
   const kind: CopilotOtelKind = /\.(sqlite|db)$/i.test(resolved) ? 'sqlite' : 'ndjson';
   return { kind, path: resolved };

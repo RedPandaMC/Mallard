@@ -6,6 +6,10 @@ import { Db } from '../../../../src/extension-backend/store/sqlite/Db';
 import { openReadOnly } from '../../../../src/extension-backend/store/sqlite/openReadOnly';
 import type { OpenReadOnlyOptions, ReadOnlyHandle } from '../../../../src/extension-backend/store/sqlite/openReadOnly';
 import { removeDir, spawnDbChild, tempDir } from './helpers';
+
+// The CommonJS module object: `import * as fs` yields a read-only view, and the code under test reads `rmSync` through it.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const rawFs = require('fs') as { rmSync: typeof fs.rmSync };
 import type { DbChild } from './helpers';
 
 const count = (h: ReadOnlyHandle): number => Number(h.db.get('SELECT count(*) AS c FROM spans')!['c']);
@@ -43,6 +47,28 @@ describe('sqlite/openReadOnly (a database another process owns)', () => {
     for (const h of handles.splice(0)) h.close();
     writer?.kill();
     await removeDir(dir);
+  });
+
+  describe('a temp copy Windows will not delete yet (EBUSY/EPERM)', () => {
+    it('close() asks rmSync to retry, and a directory that still cannot go is left behind without failing the caller', async () => {
+      await startWriter();
+      const realRm = fs.rmSync;
+      const calls: Array<fs.RmOptions | undefined> = [];
+      const h = open({ probe: (_db, stage) => { if (stage === 'direct') throw new Error('unable to open database file'); } });
+      assert.equal(h.mode, 'snapshot');
+      rawFs.rmSync = ((_p: fs.PathLike, o?: fs.RmOptions) => {
+        calls.push(o);
+        throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
+      }) as typeof fs.rmSync;
+      try {
+        assert.doesNotThrow(() => h.close());
+      } finally {
+        rawFs.rmSync = realRm;
+      }
+      assert.equal(calls.length, 1);
+      assert.ok((calls[0]?.maxRetries ?? 0) >= 3, 'Node itself retries EBUSY/EPERM');
+      assert.ok(fs.readdirSync(tmp).length > 0, 'the leftover is the OS temp cleaner\'s job');
+    });
   });
 
   describe('a live writer', () => {

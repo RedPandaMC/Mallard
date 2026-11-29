@@ -25,6 +25,7 @@ import pRetry, { AbortError } from 'p-retry';
 import type { RetryContext } from 'p-retry';
 import type { MetricProtocol, SendResult } from './MetricExporter';
 import { defaultLogger, Logger } from '../util/logger';
+import { expandHome } from '../util/paths';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -171,9 +172,9 @@ export class WebhookProtocol implements MetricProtocol {
     certOpts: { certFile?: string; keyFile?: string; caFile?: string },
   ): Promise<number> {
     const agentOpts: https.AgentOptions = {};
-    if (certOpts.certFile) agentOpts.cert = fs.readFileSync(certOpts.certFile);
-    if (certOpts.keyFile) agentOpts.key = fs.readFileSync(certOpts.keyFile);
-    if (certOpts.caFile) agentOpts.ca = fs.readFileSync(certOpts.caFile);
+    if (certOpts.certFile) agentOpts.cert = fs.readFileSync(expandHome(certOpts.certFile));
+    if (certOpts.keyFile) agentOpts.key = fs.readFileSync(expandHome(certOpts.keyFile));
+    if (certOpts.caFile) agentOpts.ca = fs.readFileSync(expandHome(certOpts.caFile));
 
     const agent = new https.Agent(agentOpts);
     const parsedUrl = new URL(url);

@@ -323,19 +323,56 @@ export abstract class BaseFileConnector implements LogConnector {
       // Recursive: session files live in nested subdirectories (Claude Code
       // writes projects/<workspace>/<session>.jsonl, Copilot logs are per-window
       // trees) and non-recursive fs.watch on the root misses writes inside them.
+      const onError = (err: unknown): void => this.watcherFailed(dir, err);
       try {
-        this.watchers.set(dir, this.fsWatcher.watch(dir, () => this.scheduleReparse(), true));
+        this.watchers.set(dir, this.fsWatcher.watch(dir, () => this.scheduleReparse(), true, onError));
         continue;
       } catch (err) {
         this.logger.debug(this.id, `recursive fs.watch failed for ${dir}, retrying flat`, err);
       }
       try {
-        this.watchers.set(dir, this.fsWatcher.watch(dir, () => this.scheduleReparse(), false));
+        this.watchers.set(dir, this.fsWatcher.watch(dir, () => this.scheduleReparse(), false, onError));
       } catch (err) {
         // fs.watch unavailable — fall back to UsageService interval polling.
-        this.logger.debug(this.id, `fs.watch unavailable for ${dir}; relying on interval polling`, err);
+        this.noteWatchUnavailable(dir, err);
       }
     }
+  }
+
+  /** Directories whose watch failure has been reported (once each, not on every refresh). */
+  private readonly watchWarned = new Set<string>();
+
+  /**
+   * A watcher failed after it was created. An unreadable subdirectory (EACCES) is routine and the
+   * watcher carries on; anything else (the inotify watch limit, a Windows directory that was
+   * deleted or renamed under the watch) leaves it dead, so it is dropped and the next refresh
+   * creates a fresh one. Until then the refresh interval polls.
+   */
+  private watcherFailed(dir: string, err: unknown): void {
+    if ((err as NodeJS.ErrnoException | undefined)?.code === 'EACCES') {
+      this.logger.debug(this.id, `fs.watch cannot read part of ${dir}`, err);
+      return;
+    }
+    const dead = this.watchers.get(dir);
+    this.watchers.delete(dir);
+    try { dead?.close(); } catch { /* ignore */ }
+    this.noteWatchUnavailable(dir, err);
+  }
+
+  /** Why live updates are off for `dir`: loudly once when it is a resource limit the user can raise, quietly otherwise. */
+  private noteWatchUnavailable(dir: string, err: unknown): void {
+    const code = (err as NodeJS.ErrnoException | undefined)?.code;
+    if ((code === 'ENOSPC' || code === 'EMFILE' || code === 'ENFILE') && !this.watchWarned.has(dir)) {
+      this.watchWarned.add(dir);
+      this.logger.warn(
+        this.id,
+        `cannot watch ${dir} for changes (${code}: the system limit on file watchers is reached); usage updates on the refresh interval instead. ` +
+          'On Linux, raise fs.inotify.max_user_watches.',
+        err,
+      );
+      return;
+    }
+    this.logger.debug(this.id, `fs.watch unavailable for ${dir}; relying on interval polling`, err);
   }
 
   private scheduleReparse(): void {

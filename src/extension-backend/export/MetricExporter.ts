@@ -20,6 +20,7 @@ import * as vscode from 'vscode';
 import type { StreamBatch } from './payload';
 import { defaultLogger, Logger } from '../util/logger';
 import { hashMachineId } from '../util/machineId';
+import { expandHome } from '../util/paths';
 import type { ExportQueue } from './ExportQueue';
 
 // ── Interfaces ──────────────────────────────────────────────────────────────
@@ -224,10 +225,10 @@ export class MqttProtocol implements MetricProtocol {
     let ca: Buffer | undefined;
     try {
       if (useMtls) {
-        cert = fs.readFileSync(opts.certPath!);
-        key = fs.readFileSync(opts.keyPath!);
+        cert = fs.readFileSync(expandHome(opts.certPath!));
+        key = fs.readFileSync(expandHome(opts.keyPath!));
       }
-      if (opts.caPath) ca = fs.readFileSync(opts.caPath);
+      if (opts.caPath) ca = fs.readFileSync(expandHome(opts.caPath));
     } catch (err) {
       // A missing/unreadable file won't fix itself between retries: fail the
       // export permanently (the settings-change rebuild retries once the

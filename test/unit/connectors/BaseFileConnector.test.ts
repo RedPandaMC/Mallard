@@ -556,6 +556,71 @@ describe('BaseFileConnector — watching and coalescing', () => {
     assert.equal(attempts, 3, 'and stops once a watcher is held');
   });
 
+  const codeError = (code: string): NodeJS.ErrnoException => Object.assign(new Error(`${code}: simulated`), { code });
+
+  it('hitting the inotify watch limit (ENOSPC) is warned about once, not on every refresh', async () => {
+    let attempts = 0;
+    const exhausted: IFsWatcher = { watch: () => { attempts++; throw codeError('ENOSPC'); } };
+    const log = recordingLogger();
+    const { c } = make({ watcher: exhausted, log });
+    c.setTarget(globOf(dir));
+    await c.start();
+    await c.start();
+    await c.start();
+    assert.equal(attempts, 6, 'each refresh retries (recursive, then flat)');
+    assert.equal(log.warnings.length, 1);
+    assert.match(log.warnings[0]!, /ENOSPC.*refresh interval.*max_user_watches/s);
+  });
+
+  it('other watch failures stay at debug level', async () => {
+    const broken: IFsWatcher = { watch: () => { throw codeError('EPERM'); } };
+    const log = recordingLogger();
+    const { c } = make({ watcher: broken, log });
+    c.setTarget(globOf(dir));
+    await c.start();
+    assert.deepEqual(log.warnings, []);
+    assert.ok(log.debugs.some((m) => /relying on interval polling/.test(m)));
+  });
+
+  it('a watcher that dies later (directory deleted on Windows: EPERM) is dropped so the next refresh re-creates it', async () => {
+    const created: Array<{ closed: boolean; fail: (err: unknown) => void }> = [];
+    const watcher: IFsWatcher = {
+      watch: (_d, _cb, _recursive, onError) => {
+        const w = { closed: false, fail: (err: unknown) => onError?.(err) };
+        created.push(w);
+        return { close: () => { w.closed = true; } };
+      },
+    };
+    const log = recordingLogger();
+    const { c } = make({ watcher, log });
+    c.setTarget(globOf(dir));
+    await c.start();
+    created[0]!.fail(codeError('EPERM'));
+    assert.ok(created[0]!.closed);
+    assert.deepEqual(log.warnings, [], 'a vanished directory is not worth a warning');
+    await c.start();
+    assert.equal(created.length, 2, 'a fresh watcher replaces the dead one');
+    created[1]!.fail(codeError('ENOSPC'));
+    assert.equal(log.warnings.length, 1, 'a resource limit is reported');
+    c.dispose();
+  });
+
+  it('an unreadable subdirectory (EACCES) does not kill the watcher', async () => {
+    let fail: (err: unknown) => void = () => undefined;
+    let closes = 0;
+    const watcher: IFsWatcher = { watch: (_d, _cb, _r, onError) => { fail = onError!; return { close: () => { closes++; } }; } };
+    const log = recordingLogger();
+    const { c } = make({ watcher, log });
+    c.setTarget(globOf(dir));
+    await c.start();
+    fail(codeError('EACCES'));
+    assert.equal(closes, 0);
+    await c.start();
+    assert.equal(closes, 0, 'still the same watcher');
+    assert.ok(log.debugs.some((m) => /cannot read part of/.test(m)));
+    c.dispose();
+  });
+
   it('reports "loading" only for the first pass, not for later refreshes', async () => {
     await fs.writeFile(path.join(dir, 'a.jsonl'), lines({ id: 'a1' }));
     const seen: string[] = [];
