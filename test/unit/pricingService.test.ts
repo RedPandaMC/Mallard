@@ -461,7 +461,7 @@ const OPENROUTER_SONNET = {
 describe('PricingService — remote manifest hardening', () => {
   async function remoteLoad(manifestBody: string): Promise<{ svc: PricingService; cleanup(): Promise<void> }> {
     const dir = await tmpDir();
-    const restore = stubHttpsRaw((u) => (u.includes('example.com') ? manifestBody : null));
+    const restore = stubHttpsRaw((u) => (new URL(u).hostname === 'example.com' ? manifestBody : null));
     const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json');
     await svc.load();
     await new Promise((r) => setTimeout(r, 100));
@@ -505,7 +505,7 @@ describe('PricingService — remote manifest hardening', () => {
 
   it('keeps the manifest content date in the cache and records the fetch time separately', async () => {
     const dir = await tmpDir();
-    const restore = stubHttpsRaw((u) => (u.includes('example.com') ? JSON.stringify(base) : null));
+    const restore = stubHttpsRaw((u) => (new URL(u).hostname === 'example.com' ? JSON.stringify(base) : null));
     try {
       const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json');
       await svc.load();

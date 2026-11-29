@@ -41,9 +41,12 @@ export class ConsoleLogger implements Logger {
 
   private mirror(level: string, tag: string, msg: string, args: unknown[]): void {
     if (!this.sink) return;
-    const rest = args.map(formatArg).join(' ');
+    // Messages and arguments can carry text from files, logs or settings; a newline in it would let that text
+    // forge a log line of its own, so every entry stays on one line (a stack trace is joined with a literal backslash-n).
+    const oneLine = (s: string): string => s.replace(/\r?\n/g, '\\n').replace(/\r/g, '\\n');
+    const rest = oneLine(args.map(formatArg).join(' '));
     try {
-      this.sink.appendLine(`${new Date().toISOString()} [${level}] [${tag}] ${msg}${rest ? ' ' + rest : ''}`);
+      this.sink.appendLine(`${new Date().toISOString()} [${level}] [${oneLine(tag)}] ${oneLine(msg)}${rest ? ' ' + rest : ''}`);
     } catch {
       /* logging must never throw (e.g. the channel was already disposed) */
     }

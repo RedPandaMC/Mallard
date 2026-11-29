@@ -16,7 +16,7 @@ import { SETTING_ENTRIES, SettingDef, SettingGroup } from '../src/extension-back
 
 export const SETTINGS_DOC = path.join(__dirname, '..', 'docs', 'reference', 'settings.md');
 
-const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+const cell = (text: string): string => text.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
 const quoted = (values: readonly string[]): string => values.map((v) => JSON.stringify(v)).join(' | ');
 
 function typeCell(def: SettingDef<unknown>): string {
