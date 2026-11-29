@@ -2,7 +2,11 @@ import { strict as assert } from 'assert';
 import { bucketKey, DAY_MS, dayStartOffset, daysInMonth, isoWeek, nextBucketStart, startOf } from '../../src/extension-backend/util/time';
 
 describe('time bucketing', () => {
-  const ts = new Date(2026, 5, 12, 14, 30).getTime(); // June 12 2026, 14:30 local
+  // Built per test, not at load: it is local wall time, so it must use the zone in force when the test runs.
+  let ts: number;
+  beforeEach(() => {
+    ts = new Date(2026, 5, 12, 14, 30).getTime(); // June 12 2026, 14:30 local
+  });
 
   it('produces stable day/month keys', () => {
     assert.equal(bucketKey(ts, 'day'), '2026-06-12');
