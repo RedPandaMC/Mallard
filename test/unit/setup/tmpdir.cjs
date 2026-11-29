@@ -12,7 +12,12 @@ const os = require('os');
 const path = require('path');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mallard-test-run-'));
+// POSIX os.tmpdir() reads TMPDIR; Windows reads TEMP then TMP.
 process.env['TMPDIR'] = root;
+if (process.platform === 'win32') {
+  process.env['TEMP'] = root;
+  process.env['TMP'] = root;
+}
 
 process.on('exit', () => {
   fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
