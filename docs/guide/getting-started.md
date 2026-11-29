@@ -36,7 +36,7 @@ Run **Mallard: Sign In to GitHub** (or use the dashboard button) to pull the aut
 
 ## Where your data lives
 
-Ingested usage is stored in a local DuckDB database in the extension's storage directory and persists across VS Code restarts — history stays intact even after the source logs rotate away. If the numbers ever look wrong, **Mallard: Rebuild Ingested Data** wipes the recorded usage and re-parses every log from scratch.
+Ingested usage is stored in a local SQLite database (`events.sqlite`) in the extension's storage directory, shared by every VS Code window and persists across VS Code restarts — history stays intact even after the source logs rotate away. If the numbers ever look wrong, **Mallard: Rebuild Ingested Data** wipes the recorded usage and re-parses every log from scratch.
 
 ## Uninstalling
 

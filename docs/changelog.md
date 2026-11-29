@@ -4,6 +4,28 @@
 
 ### Changed
 
+- **VS Code 1.101 or newer is required.** Mallard's store is now `node:sqlite`,
+  which ships inside VS Code's own Node runtime from 1.101 on. Older versions
+  cannot load it; see
+  [Mallard needs VS Code 1.101+](./guide/troubleshooting.md#vscode-version).
+- **One small, universal package.** DuckDB's native binding is gone, so there is a
+  single VSIX for every platform (about 1 MB instead of one 35-70 MB package per
+  platform) with no native code to install.
+- **History starts fresh from your logs.** The old `events.duckdb` is not imported
+  (the file format has no counterpart in the new store). Mallard rebuilds history
+  from the logs that are still on disk, so usage whose logs have rotated away, and
+  history that had already been rolled up to daily totals, is not carried over.
+  The old file is left alone for one start, then deleted on the second start.
+- **Costs reprice when prices change.** Events are stored with their tokens and
+  request counts only; credits and cost are computed when you read them, from the
+  current pricing manifest. A manifest update therefore revalues your whole history
+  and the dashboard, status bar, alerts and export all agree.
+- **Several windows share one store.** Every VS Code window reads and writes the
+  same `events.sqlite` (writes from two windows take turns), and ingest resumes
+  from a byte offset per log file instead of a timestamp.
+- **ExperimentalWarning lines in the logs.** VS Code 1.101 to 1.115 run Node 22,
+  where `node:sqlite` still prints `ExperimentalWarning` lines in the extension
+  host log. They are harmless.
 - **Freeform dashboard layout**: the analysis charts now sit on a four-column
   grid (gridstack) instead of the preset-width, three-height-tier layout. Drag a
   panel by its header, resize it from an edge or corner, and panels make room for
@@ -59,7 +81,7 @@
 
 ### Changed
 
-- **Usage history survives restarts**: the local DuckDB store is no longer wiped
+- **Usage history survives restarts**: the local event store is no longer wiped
   on every VS Code shutdown. History persists across restarts and outlives log
   rotation; startup gets faster because ingest resumes from its watermark instead
   of re-parsing everything. **Mallard: Prepare for Uninstall** remains the full
