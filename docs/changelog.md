@@ -44,6 +44,14 @@
 
 ### Added
 
+- **Cross-platform hardening and a platform matrix in CI.** The unit suite now runs on Windows (x64, arm64),
+  macOS (Apple silicon and Intel), Linux arm64 and Alpine/musl, and the VS Code integration suite on Linux,
+  Windows and macOS. Atomic writes and database resets retry when Windows briefly locks a file, a watcher
+  that hits the system limit falls back to the refresh interval with one warning, `~` works in
+  `mallard.copilotOtelPath` and the certificate settings, and **Export Usage Data** refuses non-file
+  destinations. The extension kind is declared as `workspace`. See
+  [Supported platforms](./guide/platforms.md).
+
 - **Event streaming (wire protocol v1)**: metric export is now a true stream.
   Each batch of freshly ingested events — priced, labeled, and deduplicated
   on-device — is published to the self-hosted server as it happens, chunked at

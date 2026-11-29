@@ -46,21 +46,32 @@ async function walk(dir: string, rest: string[], out: string[]): Promise<void> {
   }
 }
 
+/**
+ * Where the walk for `glob` starts and the pattern segments left to match, or undefined for a literal path
+ * (no `*`). Separators of either kind split segments; the start keeps the root of an absolute path: the
+ * empty first segment of '/a/b' joins back to '/a/b', a bare drive 'C:' needs its slash ('C:/'), and a UNC
+ * share (\\server\share\x) keeps its leading double slash.
+ */
+export function splitGlob(glob: string): { base: string; rest: string[] } | undefined {
+  const segments = glob.split(/[\\/]/);
+  const firstWild = segments.findIndex((s) => s.includes('*'));
+  if (firstWild < 0) return undefined;
+  const joined = segments.slice(0, firstWild).join('/');
+  const base = /^[A-Za-z]:$/.test(joined) ? `${joined}/` : joined || (segments[0] === '' ? '/' : '.');
+  return { base, rest: segments.slice(firstWild) };
+}
+
 /** The files matching any of `globs`, sorted and de-duplicated. */
 export async function expandGlobs(globs: readonly string[]): Promise<string[]> {
   const found = new Set<string>();
   for (const glob of globs) {
-    const segments = glob.split(/[\\/]/);
-    const firstWild = segments.findIndex((s) => s.includes('*'));
-    if (firstWild < 0) {
+    const split = splitGlob(glob);
+    if (split === undefined) {
       found.add(glob);
       continue;
     }
-    // An absolute path keeps its root: the empty first segment of '/a/b' joins back to '/a/b', 'C:' needs its slash.
-    const joined = segments.slice(0, firstWild).join('/');
-    const base = /^[A-Za-z]:$/.test(joined) ? `${joined}/` : joined || (segments[0] === '' ? '/' : '.');
     const files: string[] = [];
-    await walk(base, segments.slice(firstWild), files);
+    await walk(split.base, split.rest, files);
     for (const f of files) found.add(f);
   }
   return [...found].sort();

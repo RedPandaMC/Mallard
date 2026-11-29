@@ -39,6 +39,7 @@ export default withMermaid(defineConfig({
     nav: [
       { text: 'Features',        link: '/guide/features' },
       { text: 'Getting Started', link: '/guide/getting-started' },
+      { text: 'Platforms',       link: '/guide/platforms' },
       { text: 'Configuration',   link: '/guide/configuration' },
       {
         text: 'Self-hosted',

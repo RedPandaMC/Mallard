@@ -4,6 +4,7 @@
  */
 import * as assert from 'assert';
 import * as path from 'path';
+import { splitGlob } from '../../../src/extension-backend/ingest/expandGlobs';
 import { claudeCodeLogRoots, isPathSafe } from '../../../src/extension-backend/ingest/locate';
 
 const win = path.win32;
@@ -33,5 +34,26 @@ describe('Windows path handling (injected path.win32)', () => {
     assert.ok(!isPathSafe('D:\\Users\\me\\.claude\\a.jsonl', ['C:\\Users\\me\\.claude'], win), 'another drive');
     assert.ok(!isPathSafe('C:\\Users\\me\\.claude\\..\\other\\a.jsonl', ['C:\\Users\\me\\.claude'], win), '.. escapes');
     assert.ok(!isPathSafe('/x/Y/z', ['/x/y'], path.posix), 'POSIX stays case-sensitive');
+  });
+});
+
+describe('expandGlobs: where a Windows or POSIX pattern starts walking', () => {
+  it('a drive path keeps its root, whatever the separators', () => {
+    assert.deepStrictEqual(splitGlob('C:/Users/me/.claude/projects/**/*.jsonl'), { base: 'C:/Users/me/.claude/projects', rest: ['**', '*.jsonl'] });
+    assert.deepStrictEqual(splitGlob('C:\\Users\\me\\*.jsonl'), { base: 'C:/Users/me', rest: ['*.jsonl'] });
+    assert.deepStrictEqual(splitGlob('D:/**/*.jsonl'), { base: 'D:/', rest: ['**', '*.jsonl'] });
+    assert.deepStrictEqual(splitGlob('c:\\*.jsonl'), { base: 'c:/', rest: ['*.jsonl'] });
+  });
+
+  it('a UNC share keeps its double slash; POSIX roots and relative patterns are unchanged', () => {
+    assert.deepStrictEqual(splitGlob('\\\\nas\\share\\claude\\projects\\**\\*.jsonl'), { base: '//nas/share/claude/projects', rest: ['**', '*.jsonl'] });
+    assert.deepStrictEqual(splitGlob('/home/me/.claude/projects/**/*.jsonl'), { base: '/home/me/.claude/projects', rest: ['**', '*.jsonl'] });
+    assert.deepStrictEqual(splitGlob('/*.jsonl'), { base: '/', rest: ['*.jsonl'] });
+    assert.deepStrictEqual(splitGlob('logs/*.jsonl'), { base: 'logs', rest: ['*.jsonl'] });
+    assert.deepStrictEqual(splitGlob('*.jsonl'), { base: '.', rest: ['*.jsonl'] });
+  });
+
+  it('a pattern without a wildcard is a literal path', () => {
+    assert.strictEqual(splitGlob('C:/Users/me/otel.jsonl'), undefined);
   });
 });

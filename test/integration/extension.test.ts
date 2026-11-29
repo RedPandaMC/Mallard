@@ -115,6 +115,19 @@ describe('Mallard extension (integration)', () => {
     assert.ok(Number(row['cost']) > 0, 'priced at export time from the bundled prices');
   });
 
+  it('refuses to export to a destination that is not on the extension host\'s own disk, instead of writing to a wrong path', async () => {
+    await activateOrFail();
+    const window = vscode.window as unknown as { showSaveDialog: typeof vscode.window.showSaveDialog };
+    const original = window.showSaveDialog;
+    window.showSaveDialog = async () => vscode.Uri.parse('vscode-vfs://github/owner/repo/usage.json');
+    try {
+      // Without the guard the command would try to open '/owner/repo/usage.json' on the local disk and reject.
+      await assert.doesNotReject(Promise.resolve(vscode.commands.executeCommand('mallard.exportData')));
+    } finally {
+      window.showSaveDialog = original;
+    }
+  });
+
   it('contributes exactly the settings in the table, as the table says (read back from the installed manifest)', () => {
     const ext = vscode.extensions.getExtension(EXT_ID)!;
     // contributes.configuration is one object or an array of them.
