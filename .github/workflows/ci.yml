@@ -36,7 +36,7 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
 
       - name: Audit Node dependencies (bun audit)
-        run: bun audit --level high --production
+        run: bun audit --audit-level=high --production
 
       - name: Type-check (host + webview)
         run: bun run check-types
