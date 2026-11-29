@@ -1,6 +1,6 @@
 /**
  * All-or-nothing startup. Anything started before a later step throws (the
- * pricing/FX refresh timers, the DuckDB handle, the config watcher…) is torn
+ * pricing/FX refresh timers, the store handle, the config watcher…) is torn
  * down again, and nothing the attempt registered on `subscriptions` is left
  * behind — a failed activation must not leak live timers and file handles into
  * the rest of the window's lifetime.

@@ -7,7 +7,7 @@ import {
   DEFAULT_MAX_LINE_BYTES,
   DEFAULT_YIELD_EVERY_MS,
   HEAD_HASH_BYTES,
-  duckDbFilename,
+  forwardSlashFilename,
   needlePrefilter,
   runTail,
   tailNdjson,
@@ -817,12 +817,12 @@ describe('ndjsonTail: defaults', () => {
   });
 });
 
-describe('ndjsonTail: duckDbFilename', () => {
-  it('spells paths the way DuckDB reported them: forward slashes', () => {
-    assert.equal(duckDbFilename('C:\\Users\\me\\AppData\\Code\\logs\\otel.jsonl'), 'C:/Users/me/AppData/Code/logs/otel.jsonl');
-    assert.equal(duckDbFilename('/home/me/.claude/projects/x/a.jsonl'), '/home/me/.claude/projects/x/a.jsonl');
+describe('ndjsonTail: forwardSlashFilename', () => {
+  it('spells paths with forward slashes', () => {
+    assert.equal(forwardSlashFilename('C:\\Users\\me\\AppData\\Code\\logs\\otel.jsonl'), 'C:/Users/me/AppData/Code/logs/otel.jsonl');
+    assert.equal(forwardSlashFilename('/home/me/.claude/projects/x/a.jsonl'), '/home/me/.claude/projects/x/a.jsonl');
     // The Copilot event id key is a pure function of that spelling.
-    assert.equal(fileKeyOf(duckDbFilename('C:\\a\\b.jsonl')), fileKeyOf('C:/a/b.jsonl'));
+    assert.equal(fileKeyOf(forwardSlashFilename('C:\\a\\b.jsonl')), fileKeyOf('C:/a/b.jsonl'));
     assert.notEqual(fileKeyOf('C:\\a\\b.jsonl'), fileKeyOf('C:/a/b.jsonl'));
   });
 });

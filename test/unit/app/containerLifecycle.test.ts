@@ -17,7 +17,7 @@ async function tmpDir(): Promise<string> {
 }
 
 /**
- * Delete a container's temp dir. Background work (DuckDB checkpoint, config
+ * Delete a container's temp dir. Background work (store checkpoint, config
  * watcher) can still create a file between rm's readdir and rmdir right after
  * dispose, which surfaced as a flaky ENOTEMPTY; rm retries that case itself.
  */

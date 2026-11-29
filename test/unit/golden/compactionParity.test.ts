@@ -102,7 +102,7 @@ for (const tz of GOLDEN_TZS) {
         assert.equal(row.attribution, want.attribution, row.id);
         assert.equal(row.branch, null);
         assert.equal(row.language, null);
-        // The store keeps NULL for a day with no reported tokens (the DuckDB rollup stored 0).
+        // The store keeps NULL for a day with no reported tokens (the old rollup stored 0).
         assert.equal(row.promptTokens, want.promptTokens, `${row.id} prompt tokens`);
         assert.equal(row.completionTokens, want.completionTokens, `${row.id} completion tokens`);
       }

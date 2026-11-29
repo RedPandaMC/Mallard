@@ -30,7 +30,7 @@ import { ClaudeCodeConnector } from '../../src/extension-backend/ingest/ClaudeCo
 import { CopilotConnector } from '../../src/extension-backend/ingest/CopilotConnector';
 import { NoopFsWatcher } from '../../src/extension-backend/ingest/IFsWatcher';
 import { fileKeyOf } from '../../src/extension-backend/ingest/connectorUtils';
-import { duckDbFilename } from '../../src/extension-backend/ingest/ndjsonTail';
+import { forwardSlashFilename } from '../../src/extension-backend/ingest/ndjsonTail';
 import type { ParseContext } from '../../src/extension-backend/ingest/otelParse';
 import type { IngestSink } from '../../src/extension-backend/ingest/BaseFileConnector';
 import { WorkspaceFolderMatcher } from '../../src/extension-backend/ingest/WorkspaceFolderMatcher';
@@ -379,8 +379,8 @@ export async function openWorld(opts: { tz: string; now?: number; retentionDays?
     const keyLabels = new Map<string, string>();
     for (const name of ['otel.jsonl', 'otel-map.jsonl', 'otel-mixed.jsonl']) {
       const file = path.join(copilotDir, name);
-      keyLabels.set(fileKeyOf(duckDbFilename(file)), name);
-      keyLabels.set(fileKeyOf(duckDbFilename(await fs.realpath(file))), name);
+      keyLabels.set(fileKeyOf(forwardSlashFilename(file)), name);
+      keyLabels.set(fileKeyOf(forwardSlashFilename(await fs.realpath(file))), name);
     }
     const labelId = (id: string): string => {
       const m = /^local:([0-9a-z]+):/.exec(id);

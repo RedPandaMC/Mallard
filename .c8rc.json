@@ -2,8 +2,7 @@
   "include": ["src/**/*.ts"],
   "exclude": [
     "src/extension-backend/extension.ts",
-    "src/extension-backend/container.ts",
-    "src/extension-backend/store/schema/**"
+    "src/extension-backend/container.ts"
   ],
   "reporter": ["text", "lcov"],
   "check-coverage": true,

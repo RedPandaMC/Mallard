@@ -22,12 +22,11 @@ import type { RepoAttribution, SourceKind, Surface } from '../../domain/types';
 import type { Logger } from '../../util/logger';
 import { nextBucketStart } from '../../util/time';
 import type { RecordFilter } from '../EventRepository';
-import { MAX_RAW_EVENTS, RAW_WINDOW_DAYS } from '../schema/constants';
 import { Db, intParam, num, queryRows, text } from './Db';
 import type { BusyRetry, SqlParam, SqlRow, SqliteLoader } from './Db';
 import { prepareRows } from '../eventRules';
 import { whereFor } from './filterSql';
-import { DB_FILE_NAME, migrate } from './schema';
+import { DB_FILE_NAME, MAX_RAW_EVENTS, RAW_WINDOW_DAYS, migrate } from './schema';
 
 // ── Tuning ────────────────────────────────────────────────────────────────────
 

@@ -1,7 +1,7 @@
 /**
  * Byte-offset NDJSON tailer.
  *
- * Replaces DuckDB's `read_ndjson` plus its timestamp watermark: a plain TypeScript reader that
+ * A plain TypeScript reader that
  * remembers how far into each file it got, so a later call only touches the bytes appended since.
  *
  * ## What it guarantees
@@ -63,11 +63,10 @@
  *
  * ## Paths and `fileKeyOf`
  *
- * Copilot event ids embed `fileKeyOf(filename)` (a djb2 hash of the path STRING). The old path got
- * that string from DuckDB's `filename` column, which echoed the glob spelling the connectors built
- * with forward slashes (`path.join(...).replace(/\\/g, '/')`), so on Windows the key was computed
+ * Copilot event ids embed `fileKeyOf(filename)` (a djb2 hash of the path STRING). Earlier Mallard versions
+ * hashed the glob spelling the connectors built, with forward slashes (`path.join(...).replace(/\\/g, '/')`), so on Windows the key was computed
  * over `C:/Users/me/.../otel.jsonl`, never `C:\Users\me\...`. To keep every id identical, hash
- * `duckDbFilename(file)`, not the native path. The native path is what you pass to `tailNdjson`
+ * `forwardSlashFilename(file)`, not the native path. The native path is what you pass to `tailNdjson`
  * and what keys `ingest_state`. On POSIX the two are the same string.
  */
 import { createHash } from 'crypto';
@@ -214,8 +213,8 @@ export function needlePrefilter(needle: string | Buffer): (line: Buffer) => bool
   return (line) => line.indexOf(bytes) !== -1;
 }
 
-/** The spelling DuckDB reported in its `filename` column: forward slashes. Feed this to `fileKeyOf`. */
-export function duckDbFilename(file: string): string {
+/** The spelling the event ids have always hashed: forward slashes. Feed this to `fileKeyOf`. */
+export function forwardSlashFilename(file: string): string {
   return file.replace(/\\/g, '/');
 }
 

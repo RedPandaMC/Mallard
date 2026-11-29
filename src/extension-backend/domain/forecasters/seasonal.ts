@@ -6,7 +6,7 @@
  * mean squared one-step-ahead error.  Requires ≥ 14 observations; the caller
  * (`selectForecaster`) guarantees this.
  *
- * The MLOps caching layer (store fitted params in the DuckDB `meta` table, key
+ * The MLOps caching layer (store fitted params in the store, key
  * `forecaster.seasonal.v1`) is deliberately left at the service boundary — call
  * `fitHoltWinters` from `UsageService.buildSnapshot()` when params are stale and
  * persist the JSON.  This file remains a pure domain module with no I/O.

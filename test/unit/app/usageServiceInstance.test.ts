@@ -257,7 +257,7 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
     fireBilling();
     await new Promise((r) => setTimeout(r, 100));
 
-    assert.equal(reads, readsAfterStart, 'a billing refresh must not hit DuckDB');
+    assert.equal(reads, readsAfterStart, 'a billing refresh must not hit the store');
     assert.equal(billingEmits, 1);
     assert.equal(snapshotEmits, 1, 're-emits merged data so UI surfaces update');
     assert.equal(svc.current?.authStatus, 'signed-in');

@@ -411,7 +411,7 @@ function copilotMap(): string {
   return `${rows.map(J).join('\n')}\n`;
 }
 
-/** One OTLP-array line and one attribute-map line in one file: both shapes map (DuckDB typed `attributes` as JSON and mapped neither, B3). */
+/** One OTLP-array line and one attribute-map line in one file: both shapes map (the old reader mapped neither, B3). */
 function copilotMixed(): string {
   return `${[
     { name: 'chat', spanId: 'mix-001', timestamp: '2026-03-04T10:00:00.000Z', attributes: [{ key: 'gen_ai.request.model', value: { stringValue: 'gpt-4o' } }, { key: 'gen_ai.usage.input_tokens', value: { intValue: '10' } }] },

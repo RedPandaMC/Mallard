@@ -366,7 +366,7 @@ describe('CopilotConnector.mapRow()', () => {
     assert.equal(result?.modelId, 'GPT-4o');
   });
 
-  it('keys the id on the file as DuckDB used to report it (forward slashes), so ids are unchanged', () => {
+  it('keys the id on the file with forward slashes, so ids are unchanged', () => {
     const connector = makeConnector();
     const row = { timestamp: '2026-01-15T10:00:00.000Z', span_id: 's1', attributes: baseAttrs };
     const posix = connector.mapRow(row, makeCtx(), { file: '/logs/copilot-chat.log', lineStartOffset: 0 });

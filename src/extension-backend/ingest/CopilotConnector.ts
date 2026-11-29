@@ -13,7 +13,7 @@ import {
   pick,
   toSurface,
 } from './connectorUtils';
-import { duckDbFilename } from './ndjsonTail';
+import { forwardSlashFilename } from './ndjsonTail';
 import type { CopilotOtelSource } from '../config';
 import type { ConnectorCapabilities, DiscoverResult } from './LogConnector';
 import type { SetupRequirement } from './SetupRequirement';
@@ -82,9 +82,9 @@ export class CopilotConnector extends BaseFileConnector {
     const surfaceHint =
       pick(attrs, ['gen_ai.operation.surface', 'surface', 'gen_ai.operation.name']) ?? row['name'];
 
-    // Event ids embed a hash of the file as DuckDB used to report it (forward
-    // slashes), so ids stay what they were; rows of a SQLite database share 'cp'.
-    const fileKey = src !== undefined ? fileKeyOf(duckDbFilename(src.file)) : 'cp';
+    // Event ids embed a hash of the file with forward
+    // slashes (the spelling earlier versions used), so ids stay what they were; rows of a SQLite database share 'cp'.
+    const fileKey = src !== undefined ? fileKeyOf(forwardSlashFilename(src.file)) : 'cp';
     // An OTel span carries a unique span id; use it so multiple completions to
     // the same model within one reported timestamp (coarse exporter clocks) don't
     // collapse onto one composite id. The span id is stable in the source, so

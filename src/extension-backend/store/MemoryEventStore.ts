@@ -9,7 +9,7 @@ import { capCutoff, filterEvents, groupEvents, isRolledId, mergeRolledRow, reten
 import type { Logger } from '../util/logger';
 import type { RecordFilter } from './EventRepository';
 import { mergeClaudeDuplicate, prepareRows } from './eventRules';
-import { MAX_RAW_EVENTS, RAW_WINDOW_DAYS } from './schema/constants';
+import { MAX_RAW_EVENTS, RAW_WINDOW_DAYS } from './sqlite/schema';
 
 export interface MemoryStoreOptions {
   retentionDays?: number;

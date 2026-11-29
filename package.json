@@ -590,7 +590,6 @@
     "test": "vscode-test",
     "vscode:prepublish": "bun run package",
     "vsce:package": "vsce package",
-    "prune-duckdb": "node scripts/prune-duckdb.mjs",
     "assets": "node scripts/render-assets.mjs",
     "docs:settings": "tsx scripts/gen-settings-docs.ts",
     "docs:settings:check": "tsx scripts/gen-settings-docs.ts --check",
@@ -598,7 +597,6 @@
     "docs:dev": "vitepress dev docs"
   },
   "dependencies": {
-    "@duckdb/node-api": "^1.5.3-r.3",
     "echarts": "^6.1.0",
     "gridstack": "14.1.1",
     "mqtt": "^5.15.1",
@@ -608,7 +606,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@preact/signals-core": "^1.14.2",
     "@resvg/resvg-js": "^2.6.2",
     "@types/mocha": "^10.0.7",
     "@types/node": "~22.13.0",

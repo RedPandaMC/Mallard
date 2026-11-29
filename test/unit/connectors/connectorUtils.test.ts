@@ -252,11 +252,11 @@ describe('parseTimestamp() — zone handling is host-TZ independent', () => {
       const prev = process.env['TZ'];
       process.env['TZ'] = tz;
       try {
-        // DuckDB-rendered TIMESTAMP (UTC instant, no zone) and its ISO sibling.
+        // Zone-less TIMESTAMP (UTC instant, no zone) and its ISO sibling.
         assert.equal(parseTimestamp({ timestamp: '2026-01-01 12:00:00.123' }), EPOCH);
         assert.equal(parseTimestamp({ timestamp: '2026-01-01T12:00:00.123' }), EPOCH);
         assert.equal(parseTimestamp({ timestamp: '2026-01-01 12:00:00.123456' }), EPOCH);
-        // Explicit zones are honoured, in every notation DuckDB/JS emit.
+        // Explicit zones are honoured, in every notation JS emits.
         assert.equal(parseTimestamp({ timestamp: '2026-01-01T12:00:00.123Z' }), EPOCH);
         assert.equal(parseTimestamp({ timestamp: '2026-01-01T14:00:00.123+02:00' }), EPOCH);
         assert.equal(parseTimestamp({ timestamp: '2026-01-01T14:00:00.123+0200' }), EPOCH);

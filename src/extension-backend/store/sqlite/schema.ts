@@ -11,6 +11,12 @@ import type { Db } from './Db';
 /** Name of the database file inside the store directory. */
 export const DB_FILE_NAME = 'events.sqlite';
 
+/** Keep this many days of raw, per-request events before rolling up. */
+export const RAW_WINDOW_DAYS = 90;
+
+/** Force a rollup if the raw event count ever exceeds this. */
+export const MAX_RAW_EVENTS = 50_000;
+
 export interface Migration {
   /** The `user_version` this migration produces. Strictly increasing from 1. */
   version: number;
