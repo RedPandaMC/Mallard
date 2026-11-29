@@ -4,6 +4,12 @@
 
 ### Changed
 
+- **Token prices work offline from the first start, with no API key.** A snapshot of
+  per-token prices (`media/token-prices.json`) now ships in the extension as the
+  baseline under the on-disk cache and the daily live fetch from OpenRouter and
+  LiteLLM (both keyless). A weekly CI job (`bun run prices:refresh`) refreshes the
+  snapshot through a pull request, refusing a feed with too few models or a
+  price that moved by more than 10x. See the [pricing reference](./reference/pricing.md).
 - **Friendly alert titles.** Alert notifications now read like sentences instead of
   `budget.percentOfBudget >= 0.8 (now 0.82)`: "You've used 82% of your monthly
   budget", "Daily credit alert: 52 credits used today (limit 50)", "Spending fast:

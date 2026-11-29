@@ -133,3 +133,5 @@ Mallard can stream usage events to a self-hosted server via webhook or MQTT — 
 ## Automatic pricing
 
 Credit multipliers ship with the extension and refresh daily from a validated URL. The bundled copy is the fallback when the network is unavailable. Override with `mallard.pricingManifestUrl` for a custom plan.
+
+Per-token prices for exact Claude Code costs come from keyless public APIs (OpenRouter, then LiteLLM), so no API key is needed. A snapshot of them is bundled in the extension and refreshed weekly by a CI job, so costs are exact even on a first start without network. See the [pricing reference](../reference/pricing.md) for the order of sources and the refresh job.
