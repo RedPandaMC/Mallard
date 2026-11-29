@@ -89,19 +89,29 @@ const INSERT_SQL = `INSERT INTO events (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?,
  * NULL when either side is NULL. Copilot rows are immutable (`source` guard).
  * A line that called a tool makes the message agent work (`agent` is sticky), like the
  * in-memory merge.
- * ?1 prompt, ?2 completion, ?3 cache read, ?4 cache creation, ?5 thinking, ?6 id, ?7 surface.
+ *
+ * Anonymous `?` placeholders only, bound in order of appearance by {@link raiseParams}: Node 22.15
+ * (VS Code 1.101) treats a numbered `?1` as a named parameter and skips it when binding positional
+ * arguments, which fails with "column index out of range". Newer Node versions accept it, so only
+ * a test that scans the SQL (and the 22.15 CI job) can catch it.
  */
 const RAISE_TOKENS_SQL = `
 UPDATE events SET
-  promptTokens        = CASE WHEN ?1 > coalesce(promptTokens, 0)     THEN ?1 ELSE promptTokens END,
-  completionTokens    = CASE WHEN ?2 > coalesce(completionTokens, 0) THEN ?2 ELSE completionTokens END,
-  cacheReadTokens     = CASE WHEN ?3 > cacheReadTokens     THEN ?3 ELSE cacheReadTokens END,
-  cacheCreationTokens = CASE WHEN ?4 > cacheCreationTokens THEN ?4 ELSE cacheCreationTokens END,
-  thinkingTokens      = CASE WHEN ?5 > thinkingTokens      THEN ?5 ELSE thinkingTokens END,
-  surface             = CASE WHEN ?7 = 'agent' THEN 'agent' ELSE surface END
-WHERE id = ?6 AND source = 'claude-code' AND (
-  coalesce(?1, 0) > coalesce(promptTokens, 0) OR coalesce(?2, 0) > coalesce(completionTokens, 0) OR
-  ?3 > cacheReadTokens OR ?4 > cacheCreationTokens OR ?5 > thinkingTokens OR (?7 = 'agent' AND surface <> 'agent'))`;
+  promptTokens        = CASE WHEN ? > coalesce(promptTokens, 0)     THEN ? ELSE promptTokens END,
+  completionTokens    = CASE WHEN ? > coalesce(completionTokens, 0) THEN ? ELSE completionTokens END,
+  cacheReadTokens     = CASE WHEN ? > cacheReadTokens     THEN ? ELSE cacheReadTokens END,
+  cacheCreationTokens = CASE WHEN ? > cacheCreationTokens THEN ? ELSE cacheCreationTokens END,
+  thinkingTokens      = CASE WHEN ? > thinkingTokens      THEN ? ELSE thinkingTokens END,
+  surface             = CASE WHEN ? = 'agent' THEN 'agent' ELSE surface END
+WHERE id = ? AND source = 'claude-code' AND (
+  coalesce(?, 0) > coalesce(promptTokens, 0) OR coalesce(?, 0) > coalesce(completionTokens, 0) OR
+  ? > cacheReadTokens OR ? > cacheCreationTokens OR ? > thinkingTokens OR (? = 'agent' AND surface <> 'agent'))`;
+
+/** The arguments of {@link RAISE_TOKENS_SQL}, in the order its `?` placeholders appear. */
+function raiseParams(e: RawEvent): Array<number | string | null> {
+  const p = e.promptTokens, c = e.completionTokens, cr = e.cacheReadTokens, cc = e.cacheCreationTokens, th = e.thinkingTokens, s = e.surface;
+  return [p, p, c, c, cr, cr, cc, cc, th, th, s, e.id, p, c, cr, cc, th, s];
+}
 
 /** Rolled rows: sums into an existing roll row, NULL tokens stay NULL only when both sides are, 'heuristic' wins. */
 const ROLL_UPSERT_SQL = `
@@ -289,7 +299,7 @@ export class SqliteEventStore implements IUsageStore {
               const e = rows[i++]!;
               if (Number(insertStmt.run(...eventParams(e)).changes) === 1) batchFresh.push(e);
               else if (e.source === 'claude-code') {
-                const raised = raiseStmt.run(e.promptTokens, e.completionTokens, e.cacheReadTokens, e.cacheCreationTokens, e.thinkingTokens, e.id, e.surface);
+                const raised = raiseStmt.run(...raiseParams(e));
                 batchUpdated += Number(raised.changes);
               }
               if (n % CLOCK_CHECK_ROWS === 0 && this.clock() - start >= this.batchMs) break;
