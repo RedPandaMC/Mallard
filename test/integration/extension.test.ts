@@ -78,10 +78,16 @@ describe('Mallard extension (integration)', () => {
   it('opens the dashboard panel', async () => {
     await activateOrFail();
     await vscode.commands.executeCommand('mallard.openDashboard');
-    const dashboardTabs = vscode.window.tabGroups.all
-      .flatMap((g) => g.tabs)
-      .filter((t) => t.input instanceof vscode.TabInputWebview && t.label === 'Mallard');
-    assert.strictEqual(dashboardTabs.length, 1, 'exactly one Mallard dashboard tab should be open');
+    const dashboardTabs = () =>
+      vscode.window.tabGroups.all
+        .flatMap((g) => g.tabs)
+        .filter((t) => t.input instanceof vscode.TabInputWebview && t.label === 'Mallard');
+    // `tabGroups` is updated asynchronously after the command resolves: wait for the tab instead of racing it.
+    const deadline = Date.now() + 10_000;
+    while (dashboardTabs().length === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.strictEqual(dashboardTabs().length, 1, 'exactly one Mallard dashboard tab should be open');
   });
 
   it('runs refresh and leaves the extension running', async () => {
