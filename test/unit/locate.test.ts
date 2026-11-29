@@ -70,7 +70,7 @@ describe('findLogFiles', () => {
       await mkdir(path.dirname(file));
       await touch(file);
       const out = await findLogFiles(root, [root], 5, 50);
-      assert.ok(out.includes(file));
+      assert.ok(out.includes(await canonicalize(file)));
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
@@ -84,8 +84,8 @@ describe('findLogFiles', () => {
       await touch(a);
       await touch(b);
       const out = await findLogFiles(root, [root], 5, 50);
-      assert.ok(out.includes(a));
-      assert.ok(out.includes(b));
+      assert.ok(out.includes(await canonicalize(a)));
+      assert.ok(out.includes(await canonicalize(b)));
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
@@ -142,7 +142,7 @@ describe('findLogFiles — edge cases', () => {
       await fs.mkdir(badDir);
       await fs.chmod(badDir, 0o000);
       const out = await findLogFiles(root, [root], 5, 50);
-      assert.ok(out.includes(goodFile));
+      assert.ok(out.includes(await canonicalize(goodFile)));
       // Should not throw; locked dir is silently skipped
     } finally {
       // Restore permissions so cleanup works

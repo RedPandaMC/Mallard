@@ -62,17 +62,21 @@ export function splitGlob(glob: string): { base: string; rest: string[] } | unde
 }
 
 /** The files matching any of `globs`, sorted and de-duplicated. */
-export async function expandGlobs(globs: readonly string[]): Promise<string[]> {
+export async function expandGlobs(globs: readonly string[], sep: string = path.sep): Promise<string[]> {
+  // One spelling per file: on Windows a literal pattern keeps the caller's `/` while `walk` joins with
+  // `\`, so the same file would otherwise appear twice (and be ingested twice). On POSIX a backslash is a
+  // legal filename character, so nothing is rewritten there.
+  const norm = (p: string): string => (sep === '\\' ? p.replace(/\\/g, '/') : p);
   const found = new Set<string>();
   for (const glob of globs) {
     const split = splitGlob(glob);
     if (split === undefined) {
-      found.add(glob);
+      found.add(norm(glob));
       continue;
     }
     const files: string[] = [];
     await walk(split.base, split.rest, files);
-    for (const f of files) found.add(f);
+    for (const f of files) found.add(norm(f));
   }
   return [...found].sort();
 }

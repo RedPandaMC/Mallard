@@ -66,4 +66,11 @@ describe('expandGlobs', () => {
   it('accepts backslashes as separators', async () => {
     assert.deepEqual(rel(await expandGlobs([`${dir}${path.sep}a\\*.jsonl`.replace(/\//g, '\\')])), rel(await expandGlobs([`${slash(dir)}/a/*.jsonl`])));
   });
+
+  it('gives one spelling per file on Windows (a literal pattern and a walked match no longer count twice)', async () => {
+    // `walk` joins with the platform separator while a literal pattern keeps the caller's text.
+    assert.deepEqual(await expandGlobs(['C:\\logs\\a.jsonl', 'C:/logs/a.jsonl'], '\\'), ['C:/logs/a.jsonl']);
+    // POSIX: a backslash is an ordinary filename character and is left alone.
+    assert.deepEqual(await expandGlobs(['/logs/a\\b.jsonl'], '/'), ['/logs/a\\b.jsonl']);
+  });
 });

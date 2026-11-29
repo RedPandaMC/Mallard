@@ -916,7 +916,7 @@ describe('ndjsonTail: golden fixtures, pass 1 then pass 2 via saved state', () =
     const touched = ['-work-alpha/aaaaaaaa-1111-4111-8111-000000000001.jsonl', '-work-beta/bbbbbbbb-2222-4222-8222-000000000001.jsonl', '-work-beta/bbbbbbbb-2222-4222-8222-000000000003.jsonl', '-work-gamma/cccccccc-3333-4333-8333-000000000001.jsonl'];
     for (const [rel, r] of two.results) {
       assert.equal(r.restarted, false, rel);
-      assert.equal(r.unchanged, !touched.includes(rel), rel);
+      assert.equal(r.unchanged, !touched.includes(rel.replace(/\\/g, '/')), rel);
     }
     assert.equal(pass2Ids.length, 10);
 
