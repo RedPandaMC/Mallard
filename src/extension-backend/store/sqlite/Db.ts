@@ -95,8 +95,38 @@ export function withoutSqliteExperimentalWarning<T>(fn: () => T): T {
   }
 }
 
-/** The default loader: `require('node:sqlite')` with the experimental warning silenced. */
-export const defaultSqliteLoader: SqliteLoader = () => requireSqlite(require);
+/**
+ * The oldest Node whose `node:sqlite` Mallard trusts: the 22.15 that VS Code 1.101 ships. CI showed the
+ * unit suite crashing the whole process with SIGSEGV inside `node:sqlite` on Node 22.13.0, and a native
+ * crash in the extension host would take every other extension down with it, so older runtimes (forks
+ * lagging behind Electron) get the in-memory store and a clear message instead.
+ */
+export const MIN_SQLITE_NODE = '22.15.0';
+
+/** True when `version` (a `process.versions.node` string) is at least {@link MIN_SQLITE_NODE}. */
+export function nodeSupportsSqlite(version: string = process.versions.node): boolean {
+  const have = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
+  if (!have) return false;
+  const need = MIN_SQLITE_NODE.split('.').map(Number) as [number, number, number];
+  for (let i = 0; i < 3; i++) {
+    const h = Number(have[i + 1]);
+    if (h !== need[i]) return h > need[i]!;
+  }
+  return true;
+}
+
+/** The default loader for a Node `version`: refuses an unsupported runtime, else `require('node:sqlite')` with the experimental warning silenced. */
+export function defaultSqliteLoaderFor(version: string): SqliteLoader {
+  return () => {
+    if (!nodeSupportsSqlite(version)) {
+      throw new SqliteUnavailableError(`Node ${version} is older than ${MIN_SQLITE_NODE}`);
+    }
+    return requireSqlite(require);
+  };
+}
+
+/** The default loader for the Node this extension host runs on. */
+export const defaultSqliteLoader: SqliteLoader = defaultSqliteLoaderFor(process.versions.node);
 
 /**
  * `require('node:sqlite')` through `requireFn`, checked. Split from the default

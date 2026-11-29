@@ -95,8 +95,11 @@ jobs:
 
       - uses: ./.github/actions/setup-toolchain
 
-      - name: Unit tests with the coverage gates
-        run: npx c8 mocha
+      # The coverage gates (100/92/98/100) are enforced once, on Linux x64 in the `build` job: a few
+      # statements only run on POSIX, so the same gate would fail on Windows and macOS for reasons that
+      # say nothing about this platform. Here the question is "do the tests pass on this OS/arch".
+      - name: Unit tests
+        run: bun run test:unit
 
       - name: Unit tests (TZ=Pacific/Auckland)
         if: runner.os == 'Linux'
@@ -204,19 +207,20 @@ jobs:
           retention-days: 14
 
   min-node:
-    name: Unit tests (minimum Node 22.13)
+    name: Unit tests (minimum Node 22.15)
     runs-on: ubuntu-latest
-    # `node:sqlite` loses its `--experimental-sqlite` flag in Node 22.13.0, which is what VS Code
-    # 1.101 (Electron 35, Node 22.15) and newer ship. The unit suite must pass there too.
+    # VS Code 1.101 (Electron 35) ships Node 22.15.1, the oldest runtime Mallard trusts with
+    # `node:sqlite` (`MIN_SQLITE_NODE` in store/sqlite/Db.ts; the unit suite segfaulted inside
+    # node:sqlite on 22.13.0, so older hosts fall back to the in-memory store). The suite must pass there.
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
       - uses: ./.github/actions/setup-toolchain
         with:
-          node-version: 22.13.0
+          node-version: 22.15.1
 
-      - name: Unit tests on Node 22.13
+      - name: Unit tests on Node 22.15
         run: bun run test:unit
 
   package:

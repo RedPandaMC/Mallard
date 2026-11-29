@@ -2,13 +2,13 @@
 
 Mallard is one universal package: TypeScript compiled to JavaScript, with no native code. Its store is
 Node's built-in `node:sqlite`, so it runs wherever VS Code's extension host runs, as long as that host is
-Node 22.13 or newer.
+Node 22.15 or newer.
 
 ## Operating systems and architectures
 
 | Platform | Unit suite in CI | Real VS Code in CI | Status |
 | --- | --- | --- | --- |
-| Linux x64 | `ubuntu-latest`, also on the minimum Node 22.13 and with `TZ=Pacific/Auckland` | VS Code 1.101.0 and stable | Tested |
+| Linux x64 | `ubuntu-latest`, also on the minimum Node 22.15 and with `TZ=Pacific/Auckland` | VS Code 1.101.0 and stable | Tested |
 | Linux arm64 | `ubuntu-24.04-arm` | not run | Unit-tested; VS Code itself reasoned |
 | Alpine Linux (musl) x64 and arm64 | `node:22-alpine` container | not run | Unit-tested; VS Code itself reasoned |
 | Windows x64 | `windows-latest` | VS Code 1.101.0 and stable | Tested |
@@ -52,8 +52,8 @@ rebuilt from your logs on every start and is lost when the window closes. See
 
 ## VS Code forks and other hosts
 
-Cursor, VSCodium, Windsurf, code-server and similar editors work when their extension host runs **Node 22.13
-or newer**, because that is where `node:sqlite` is unflagged. To check:
+Cursor, VSCodium, Windsurf, code-server and similar editors work when their extension host runs **Node 22.15
+or newer**, because `node:sqlite` is unflagged from 22.13 but crashed the test process on 22.13 in CI, so Mallard refuses anything older than 22.15 and uses its in-memory fallback instead. To check:
 
 - Desktop editors: **Help → About** lists the `Node.js` version.
 - code-server and other server builds: run `node --version` on the server (it is the host that runs

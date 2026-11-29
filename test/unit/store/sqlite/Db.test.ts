@@ -6,12 +6,15 @@ import {
   Db,
   MIN_VSCODE_VERSION,
   SqliteUnavailableError,
+  MIN_SQLITE_NODE,
   defaultSqliteLoader,
+  defaultSqliteLoaderFor,
   intParam,
   isBusyError,
   isOutOfRangeError,
   isSafeSqlInt,
   loadSqlite,
+  nodeSupportsSqlite,
   num,
   requireSqlite,
   retryBusy,
@@ -361,5 +364,32 @@ describe('sqlite/Db: connection', () => {
     a.close();
     a.close();
     assert.equal(a.isClosed, true);
+  });
+});
+
+describe('sqlite/Db: the Node version guard', () => {
+  it('trusts node:sqlite from the 22.15 VS Code 1.101 ships, and refuses older runtimes', () => {
+    assert.equal(MIN_SQLITE_NODE, '22.15.0');
+    for (const ok of ['22.15.0', '22.15.1', '22.23.5', '24.0.0', '23.1.0', '100.0.0']) {
+      assert.equal(nodeSupportsSqlite(ok), true, ok);
+    }
+    // 22.13.0 crashed the whole process with SIGSEGV inside node:sqlite in CI.
+    for (const bad of ['22.13.0', '22.14.9', '20.19.0', '22.14.0', '21.7.3', '', 'not-a-version']) {
+      assert.equal(nodeSupportsSqlite(bad), false, bad);
+    }
+  });
+
+  it('the running Node passes the guard (the unit suite itself needs it)', () => {
+    assert.equal(nodeSupportsSqlite(), true);
+    assert.equal(typeof defaultSqliteLoader().DatabaseSync, 'function');
+  });
+
+  it('an unsupported Node gets the recoverable "unavailable" error, not a crash', () => {
+    assert.throws(
+      () => defaultSqliteLoaderFor('22.13.0')(),
+      (err: unknown) => err instanceof SqliteUnavailableError && /Node 22\.13\.0 is older than 22\.15\.0/.test(err.message),
+    );
+    assert.throws(() => loadSqlite(defaultSqliteLoaderFor('20.19.0')), SqliteUnavailableError);
+    assert.equal(typeof defaultSqliteLoaderFor('22.15.1')().DatabaseSync, 'function');
   });
 });
