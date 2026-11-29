@@ -17,6 +17,7 @@
  * To add a setting: add it here, add the matching property to `package.json`
  * (the manifest test says exactly what differs), then `bun run docs:settings`.
  */
+import { isRuleTitle, normalizeRuleTitle, RULE_TITLE_MAX } from '../domain/alertText';
 import type { FlatAlertMetric, FlatAlertRule } from '../domain/contracts';
 import type { ExportTarget, PaletteMode } from '../domain/types';
 import { opt } from '../util/lang';
@@ -162,6 +163,7 @@ const oneOf = (values: readonly string[]) => (v: unknown): boolean => values.inc
 /** Field checks for a flat rule: [name, valid?, required?]. The shape of `FlatAlertRule` in domain/contracts.ts. */
 const RULE_FIELDS: ReadonlyArray<readonly [string, (v: unknown) => boolean, boolean]> = [
   ['id', isText, true],
+  ['title', isRuleTitle, false],
   ['metric', isMetric, true],
   ['op', oneOf(ALERT_OPS), true],
   ['value', isNumber, true],
@@ -182,7 +184,7 @@ function ruleItem(raw: unknown): ItemResult<FlatAlertRule> {
   // Rebuilt from the known fields so stray properties never leak into the config.
   return {
     value: {
-      id: r.id.trim(), metric: r.metric, op: r.op, value: r.value, cooldown: r.cooldown, severity: r.severity,
+      id: r.id.trim(), ...opt('title', r.title === undefined ? undefined : normalizeRuleTitle(r.title)), metric: r.metric, op: r.op, value: r.value, cooldown: r.cooldown, severity: r.severity,
       ...opt('notify', r.notify), ...opt('restrict', r.restrict), ...opt('clearBelow', r.clearBelow),
     },
   };
@@ -228,6 +230,7 @@ const RULE_ITEMS: JsonSchema = {
   required: ['id', 'metric', 'op', 'value', 'cooldown', 'severity'],
   properties: {
     id: { type: 'string', minLength: 1, description: 'Unique rule id.' },
+    title: { type: 'string', maxLength: RULE_TITLE_MAX, description: 'Friendly name shown in the alert and the restriction banner (plain text, at most 80 characters). Without one a readable name comes from the metric, e.g. "Today\'s credits".' },
     metric: {
       type: 'string',
       description: 'What to compare: a fixed metric, or model:<id>.credits|cost / repo:<name>.credits|cost.',

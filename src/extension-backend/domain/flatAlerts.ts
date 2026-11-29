@@ -25,9 +25,11 @@
  * day-level data for `window7d`, a model or repo that is not in the snapshot) is
  * nil, and a nil operand makes every operator false EXCEPT `!=`.
  *
- * Message format (fixed): `<metric> <op> <value> (now <current>)`, for example
- * `today.credits > 80 (now 95)`. `current` is an integer as is, otherwise two
- * decimals, or `n/a` when the metric is unavailable.
+ * Titles and toast text live in `alertText.ts`: a rule may carry a `title`,
+ * otherwise a readable default comes from the metric ("Today's credits"), and
+ * values print with units (`82%`, `1,250 credits`). A custom rule's toast is
+ * `Today's credits — now 95 credits, alert when > 80 credits`; the built-in
+ * alerts have hand-written sentences ("You've used 82% of your monthly budget").
  *
  * Cooldowns. State is a plain `Record<string, number>` (key to last-fired
  * epoch ms) so the caller can keep it in `globalState`. The key is the rule id,
@@ -57,8 +59,11 @@ import { bucketKey } from '../util/time';
 import { metricValue } from './alertMetrics';
 import type { FlatContext } from './alertMetrics';
 import { compare } from './compare';
+import { BUILTIN_RULE_IDS, flatAlertToast, isRuleTitle, normalizeRuleTitle } from './alertText';
 import type { FlatAlertMetric, FlatAlertRule } from './contracts';
 import type { UserConfig } from './types';
+
+export { BUILTIN_RULE_IDS } from './alertText';
 
 // ── Metrics ──────────────────────────────────────────────────────────────────
 
@@ -110,14 +115,9 @@ export function flatRuleText(rule: Pick<FlatAlertRule, 'metric' | 'op' | 'value'
   return `${rule.metric} ${rule.op} ${rule.value}`;
 }
 
-function formatNumber(value: number | undefined): string {
-  if (value === undefined) return 'n/a';
-  return Number.isInteger(value) ? String(value) : value.toFixed(2);
-}
-
-/** The fixed-format message for a rule and the metric's current value. */
-export function flatAlertMessage(rule: FlatAlertRule, current: number | undefined): string {
-  return `${flatRuleText(rule)} (now ${formatNumber(current)})`;
+/** The toast text for a rule and the metric's current value (see `alertText.ts`); `currency` formats cost metrics. */
+export function flatAlertMessage(rule: FlatAlertRule, current: number | undefined, currency?: string): string {
+  return flatAlertToast(rule, current, currency);
 }
 
 // ── Cooldowns ────────────────────────────────────────────────────────────────
@@ -209,7 +209,7 @@ export interface FlatAlertMatch {
   /** The cooldown key this firing was recorded under. */
   key: string;
   severity: FlatAlertRule['severity'];
-  /** Fixed-format message, see the file header. */
+  /** The toast text, see the file header. */
   message: string;
   /** The metric's value when the rule matched. */
   value: number | undefined;
@@ -274,7 +274,7 @@ export function evaluateFlatRules(
       rule,
       key,
       severity: rule.severity,
-      message: flatAlertMessage(rule, value),
+      message: flatAlertMessage(rule, value, ctx.currency),
       value,
       notify: toasts(rule),
       restrict: rule.restrict === true,
@@ -287,15 +287,6 @@ export function evaluateFlatRules(
 
 /** The scalar settings that drive the built-in alerts. */
 export type BuiltinAlertConfig = Pick<UserConfig, 'monthlyBudget' | 'dailyCreditAlert' | 'alerts' | 'branchBudgets'>;
-
-/** Ids of the built-in rules (the branch cap's id continues with `:<branch>`). */
-export const BUILTIN_RULE_IDS = {
-  budget80: 'builtin:budget:80',
-  budget100: 'builtin:budget:100',
-  daily: 'builtin:daily',
-  velocity: 'builtin:velocity',
-  branchPrefix: 'builtin:branch:',
-} as const;
 
 const BUDGET_COOLDOWN = '4h';
 
@@ -315,22 +306,29 @@ const BUDGET_COOLDOWN = '4h';
  * - branch cap: `currentBranchCredits >= branchBudgets[currentBranch]`, 4 h,
  *   keyed by branch name; only for the current branch.
  *
+ * Each carries a static `title`; the toast itself is the hand-written sentence
+ * `flatAlertToast` picks by id ("You've used 82% of your monthly budget",
+ * "Monthly budget exceeded (105%)", "Daily credit alert: 52 credits used today
+ * (limit 50)", "Spending fast: about 101 credits/hour (limit 100)", "Branch
+ * 'feature/x' reached its credit cap (210 of 200)").
+ *
  * `includedCredits` drives no alert (it only colours the gauge).
  */
 export function builtinFlatRules(config: BuiltinAlertConfig, currentBranch?: string | null): FlatAlertRule[] {
   const rules: FlatAlertRule[] = [];
   if (config.monthlyBudget > 0) {
     rules.push(
-      { id: BUILTIN_RULE_IDS.budget80, metric: 'budget.percentOfBudget', op: '>=', value: 0.8, cooldown: BUDGET_COOLDOWN, severity: 'warning' },
-      { id: BUILTIN_RULE_IDS.budget100, metric: 'budget.percentOfBudget', op: '>=', value: 1, cooldown: BUDGET_COOLDOWN, severity: 'critical' },
+      { id: BUILTIN_RULE_IDS.budget80, title: 'Monthly budget: 80% used', metric: 'budget.percentOfBudget', op: '>=', value: 0.8, cooldown: BUDGET_COOLDOWN, severity: 'warning' },
+      { id: BUILTIN_RULE_IDS.budget100, title: 'Monthly budget exceeded', metric: 'budget.percentOfBudget', op: '>=', value: 1, cooldown: BUDGET_COOLDOWN, severity: 'critical' },
     );
   }
   if (config.dailyCreditAlert > 0) {
-    rules.push({ id: BUILTIN_RULE_IDS.daily, metric: 'today.credits', op: '>=', value: config.dailyCreditAlert, cooldown: '24h', severity: 'warning' });
+    rules.push({ id: BUILTIN_RULE_IDS.daily, title: 'Daily credit alert', metric: 'today.credits', op: '>=', value: config.dailyCreditAlert, cooldown: '24h', severity: 'warning' });
   }
   if (config.alerts.velocityEnabled && config.alerts.velocityCreditsPerHour > 0) {
     rules.push({
       id: BUILTIN_RULE_IDS.velocity,
+      title: 'Spending fast',
       metric: 'velocity.creditsPerHour',
       op: '>=',
       value: config.alerts.velocityCreditsPerHour,
@@ -344,6 +342,7 @@ export function builtinFlatRules(config: BuiltinAlertConfig, currentBranch?: str
     if (typeof cap === 'number') {
       rules.push({
         id: `${BUILTIN_RULE_IDS.branchPrefix}${currentBranch}`,
+        title: `Branch '${currentBranch.length > 50 ? `${currentBranch.slice(0, 49)}…` : currentBranch}' credit cap`,
         metric: 'currentBranchCredits',
         op: '>=',
         value: cap,
@@ -367,6 +366,10 @@ const COOLDOWN_MESSAGE =
  */
 export const FlatAlertRuleSchema = z.object({
   id: z.string().min(1),
+  title: z
+    .string()
+    .refine(isRuleTitle, { message: 'title must be plain text of at most 80 characters' })
+    .optional(),
   metric: z.string().refine(isFlatAlertMetric, {
     message: `unknown metric (use ${FIXED_FLAT_METRICS.join(', ')}, model:<id>.credits|cost or repo:<name>.credits|cost)`,
   }),
@@ -425,6 +428,7 @@ export function parseFlatRules(raw: unknown): FlatRuleParseResult {
     seen.add(r.id);
     rules.push({
       id: r.id,
+      ...opt('title', r.title === undefined ? undefined : normalizeRuleTitle(r.title)),
       metric: r.metric as FlatAlertMetric,
       op: r.op,
       value: r.value,

@@ -35,11 +35,15 @@ export type MetricSnapshot = Pick<
 > & {
   /** Day-level data, used only for `window7d.credits`. */
   chartInputs?: Pick<SnapshotData['chartInputs'], 'dayAggregates'>;
+  /** Display currency of the costs. */
+  currency?: string;
 };
 
 export interface FlatContext {
   /** Metric name to current value. A metric that is not here is unavailable. */
   readonly values: ReadonlyMap<string, number>;
+  /** The snapshot's display currency (its costs are already in it), for alert texts. */
+  readonly currency?: string;
 }
 
 export interface FlatContextInput {
@@ -129,7 +133,7 @@ export function buildFlatContext(input: FlatContextInput): FlatContext {
   };
   keyed('model', snapshot.topModels, snapshot.allModels);
   keyed('repo', snapshot.byRepo, snapshot.allRepos);
-  return { values };
+  return snapshot.currency === undefined ? { values } : { values, currency: snapshot.currency };
 }
 
 /** The metric's current value, or undefined when it is unavailable. */

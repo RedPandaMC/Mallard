@@ -247,6 +247,11 @@
                 "minLength": 1,
                 "description": "Unique rule id."
               },
+              "title": {
+                "type": "string",
+                "maxLength": 80,
+                "description": "Friendly name shown in the alert and the restriction banner (plain text, at most 80 characters). Without one a readable name comes from the metric, e.g. \"Today's credits\"."
+              },
               "metric": {
                 "type": "string",
                 "description": "What to compare: a fixed metric, or model:<id>.credits|cost / repo:<name>.credits|cost.",

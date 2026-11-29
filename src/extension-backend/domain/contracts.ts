@@ -197,6 +197,8 @@ export type FlatAlertMetric =
  */
 export interface FlatAlertRule {
   id: string;
+  /** Friendly name of the alert (plain text, at most 80 characters); without one a readable default comes from the metric. */
+  title?: string;
   metric: FlatAlertMetric;
   op: '>' | '>=' | '<' | '<=' | '==' | '!=';
   value: number;
