@@ -12,3 +12,9 @@
 # (currently: the kustomize strategic-merge patch k8s/openbao/patch-server-env.yaml,
 # which Trivy would evaluate as an incomplete Deployment, and the CHANGE_ME
 # secrets.yaml.example templates).
+
+# KSV-0109 (ConfigMap stores secrets): src/server/k8s/grafana/provisioning-configmap.yaml. The "token" in
+# that file is the placeholder ${INFLUX_TOKEN}, which Grafana expands from the environment at start-up; the
+# real value lives in the grafana-secrets Secret. The file is unchanged from main; the finding appeared when
+# Trivy's check bundle updated. Re-examine when it expires (or move the datasource into a Secret).
+KSV-0109 exp:2027-01-31
