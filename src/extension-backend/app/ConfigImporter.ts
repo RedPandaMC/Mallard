@@ -14,7 +14,7 @@
  * writes succeeded, an unreadable file is left alone and warned about once, and
  * once renamed the import never runs again.
  */
-import { existsSync, readFileSync, readdirSync, renameSync, unlinkSync } from 'fs';
+import { existsSync, readFileSync, readdirSync, unlinkSync } from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { z } from 'zod';
@@ -23,6 +23,7 @@ import type { LegacyGroup, LegacyRule } from '../domain/flatAlertImport';
 import { configPanelsToLayout } from '../domain/layout';
 import type { ConfigPanelLayout, ExportTarget, UserConfig } from '../domain/types';
 import { queueFileFor } from '../export/ExportQueue';
+import { renameWithRetry } from '../util/fsRetry';
 import { defaultLogger, Logger } from '../util/logger';
 import { SECRET_KEYS, targetSecretKey, type SecretKey } from './credentials';
 import { FLAG_CONFIG_IMPORT_WARNED, getFlag, setFlag } from './EphemeralFlags';
@@ -215,7 +216,7 @@ async function carryOverTarget(deps: ImportDeps, kind: 'webhook' | 'mqtt', from:
     await deps.secrets.delete(targetSecretKey(base, from));
   }
   const queue = (name: string): string => path.join(deps.storageDir, queueFileFor(name));
-  if (existsSync(queue(from)) && !existsSync(queue(to))) renameSync(queue(from), queue(to));
+  if (existsSync(queue(from)) && !existsSync(queue(to))) renameWithRetry(queue(from), queue(to));
 }
 
 const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
@@ -275,7 +276,7 @@ export async function importLegacyConfig(deps: ImportDeps): Promise<ImportResult
       result.layoutSeeded = true;
     }
     result.backup = backupPath(storageDir);
-    renameSync(file, result.backup);
+    renameWithRetry(file, result.backup);
   } catch (err) {
     return fail('writing the settings failed', err);
   }

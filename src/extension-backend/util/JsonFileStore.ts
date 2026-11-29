@@ -11,7 +11,15 @@
  */
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs';
 import * as path from 'path';
+import { retryFsSync } from './fsRetry';
+import type { FsRetryOptions } from './fsRetry';
 import { defaultLogger, Logger } from './logger';
+
+/** Hooks for tests: the rename itself and its retry timing. */
+export interface JsonFileStoreOptions {
+  rename?: typeof renameSync;
+  retry?: FsRetryOptions;
+}
 
 export class JsonFileStore<T> {
   readonly file: string;
@@ -20,6 +28,7 @@ export class JsonFileStore<T> {
     dir: string,
     fileName: string,
     private readonly logger: Logger = defaultLogger,
+    private readonly opts: JsonFileStoreOptions = {},
   ) {
     mkdirSync(dir, { recursive: true });
     this.file = path.join(dir, fileName);
@@ -61,7 +70,9 @@ export class JsonFileStore<T> {
     const tmp = `${this.file}.${process.pid}.tmp`;
     try {
       writeFileSync(tmp, text, 'utf8');
-      renameSync(tmp, this.file);
+      // Over an existing file Windows answers EPERM/EBUSY while a scanner or another reader has it open.
+      const rename = this.opts.rename ?? renameSync;
+      retryFsSync(() => rename(tmp, this.file), this.opts.retry);
       return text;
     } catch (err) {
       this.logger.warn('store', `failed to persist ${this.file}`, err);

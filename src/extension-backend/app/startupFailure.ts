@@ -5,10 +5,10 @@
  * way to see the log or reset the local database (the usual culprit is a
  * corrupt or locked events.sqlite), and the sidebar explains itself.
  */
-import { promises as fs } from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { SidebarView } from '../ui/SidebarView';
+import { unlinkWithRetry } from '../util/fsRetry';
 import { defaultLogger } from '../util/logger';
 
 /** The SQLite database file with its write-ahead log and shared-memory index. */
@@ -23,7 +23,7 @@ export async function deleteDatabaseFiles(storageDir: string): Promise<string[]>
   const removed: string[] = [];
   for (const name of DATABASE_FILES) {
     try {
-      await fs.unlink(path.join(storageDir, name));
+      await unlinkWithRetry(path.join(storageDir, name));
       removed.push(name);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {

@@ -99,11 +99,14 @@ export async function locateCopilotLogDirs(
  * Assert that `filePath` is inside one of the `allowedRoots`.
  * Returns false if the path escapes via `..` or is on a different drive (Windows).
  */
-export function isPathSafe(filePath: string, allowedRoots: string[]): boolean {
-  const resolved = path.resolve(filePath);
+export function isPathSafe(filePath: string, allowedRoots: string[], p: typeof path = path): boolean {
+  // Windows paths compare case-insensitively ("C:\\Users" and "c:\\users" are one directory), and
+  // Node's `path.win32` does not fold case itself.
+  const fold = p.sep === '\\' ? (s: string): string => s.toLowerCase() : (s: string): string => s;
+  const resolved = fold(p.resolve(filePath));
   return allowedRoots.some((root) => {
-    const resolvedRoot = path.resolve(root);
-    return resolved.startsWith(resolvedRoot + path.sep) || resolved === resolvedRoot;
+    const resolvedRoot = fold(p.resolve(root));
+    return resolved.startsWith(resolvedRoot + p.sep) || resolved === resolvedRoot;
   });
 }
 
@@ -186,6 +189,7 @@ export async function findLogFiles(
 export function claudeCodeLogRoots(
   env: NodeJS.ProcessEnv = process.env,
   home: string = os.homedir(),
+  p: typeof path = path,
 ): string[] {
   const configured = (env['CLAUDE_CONFIG_DIR'] ?? '')
     .split(',')
@@ -195,10 +199,10 @@ export function claudeCodeLogRoots(
     configured.length > 0
       ? configured
       : [
-          path.join(home, '.claude'),
-          path.join(env['XDG_CONFIG_HOME']?.trim() || path.join(home, '.config'), 'claude'),
+          p.join(home, '.claude'),
+          p.join(env['XDG_CONFIG_HOME']?.trim() || p.join(home, '.config'), 'claude'),
         ];
-  return [...new Set(configDirs.map((d) => path.join(d, 'projects')))];
+  return [...new Set(configDirs.map((d) => p.join(d, 'projects')))];
 }
 
 /** Returns directories that actually exist on disk. */

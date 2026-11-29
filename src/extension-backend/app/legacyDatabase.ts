@@ -7,6 +7,7 @@
  */
 import { promises as fs } from 'fs';
 import * as path from 'path';
+import { unlinkWithRetry } from '../util/fsRetry';
 import { defaultLogger, Logger } from '../util/logger';
 
 /** `globalState` flag: the legacy file was found on an earlier activation. */
@@ -27,7 +28,7 @@ export async function deleteLegacyDatabaseFiles(storageDir: string, logger: Logg
   const removed: string[] = [];
   for (const name of LEGACY_DATABASE_FILES) {
     try {
-      await fs.unlink(path.join(storageDir, name));
+      await unlinkWithRetry(path.join(storageDir, name));
       removed.push(name);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') logger.warn('legacy', `could not delete ${name}`, err);
