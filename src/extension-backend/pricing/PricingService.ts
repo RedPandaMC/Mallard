@@ -29,6 +29,7 @@ import {
   OPENROUTER_MODELS_URL,
   parseLiteLlmPrices,
   parseOpenRouterModels,
+  PRICE_FEED_MAX_BYTES,
 } from './tokenPriceSnapshot';
 
 // The parsers live in tokenPriceSnapshot.ts (shared with scripts/refresh-prices.mjs).
@@ -293,7 +294,7 @@ export class PricingService {
       [LITELLM_PRICES_URL, parseLiteLlmPrices],
     ] as const) {
       try {
-        const prices = parse(await fetchJson(url));
+        const prices = parse(await fetchJson(url, { maxBytes: PRICE_FEED_MAX_BYTES }));
         if (Object.keys(prices).length > 0) {
           this.tokenPrices_ = prices;
           this.notifyIfChanged();

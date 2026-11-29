@@ -28,6 +28,9 @@ export const LITELLM_PRICES_URL =
 /** Model families Mallard can encounter in Copilot/Claude Code logs. */
 const RELEVANT_MODEL_RE = /claude|gpt|gemini|^o\d|llama|mistral|raptor|mai-code/;
 
+/** Response size cap for the feeds: LiteLLM's sheet is already about 5 MB and grows, so the generic 5 MB cap of `fetchJson` is too tight. */
+export const PRICE_FEED_MAX_BYTES = 16 * 1024 * 1024;
+
 /** A refresh that parses fewer models than this is treated as a broken feed. */
 export const DEFAULT_MIN_MODELS = 20;
 /** A price that moves by more than this factor (either way) needs `force`. */

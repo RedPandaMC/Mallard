@@ -6,7 +6,7 @@
  *
  * Fetches the keyless public sources (OpenRouter's models API, then LiteLLM's
  * price sheet; no API key, no account) with the extension's bounded fetcher (an
- * idle and an overall timeout, a 5 MB size cap, https-only redirects), parses
+ * idle and an overall timeout, a 16 MB size cap, https-only redirects), parses
  * them with the very parsers the extension runs, and writes
  * `{generatedAt, source, prices}`: sorted ids, fixed field order, and
  * `generatedAt` only moves when a price did, so an unchanged sheet leaves no diff.
@@ -24,6 +24,7 @@ import { parseArgs } from 'node:util';
 import { fetchJson } from '../src/extension-backend/pricing/httpJson.ts';
 import {
   DEFAULT_MIN_MODELS,
+  PRICE_FEED_MAX_BYTES,
   parseTokenPriceSnapshot,
   refreshTokenPriceSnapshot,
   serializeSnapshot,
@@ -56,7 +57,7 @@ async function readPrevious(file) {
 try {
   const previous = await readPrevious(values.out);
   const { snapshot, changed } = await refreshTokenPriceSnapshot({
-    fetchJson,
+    fetchJson: (url) => fetchJson(url, { maxBytes: PRICE_FEED_MAX_BYTES }),
     previous,
     minModels,
     force: values.force,
