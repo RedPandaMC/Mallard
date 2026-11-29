@@ -282,3 +282,12 @@ jobs:
       - uses: github/codeql-action/analyze@54f647b7e1bb85c95cddabcd46b0c578ec92bc1a # v4
         with:
           category: codeql-typescript
+
+      - name: List the CodeQL findings
+        # The PR check only says "N new alerts"; print each one (level, rule, file:line, message) here.
+        if: always()
+        run: |
+          for f in "$GITHUB_WORKSPACE"/../results/*.sarif; do
+            [ -e "$f" ] || continue
+            jq -r '.runs[].results[]? | "\(.level // "warning")  \(.ruleId)  \(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine // 0)  \(.message.text | gsub("\n"; " ") | .[0:160])"' "$f" | sort | uniq -c | sort -rn | head -80
+          done
