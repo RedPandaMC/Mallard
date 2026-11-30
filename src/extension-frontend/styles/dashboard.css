@@ -859,7 +859,7 @@ body {
   content: '▪ ';
   color: var(--w-action);
 }
-.wv-analysis-actions { display: flex; gap: var(--w-s2); }
+.wv-analysis-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--w-s2); }
 
 /* "Add chart" picker — anchored dropdown under the button. */
 .wv-add-chart { position: relative; display: inline-flex; }
