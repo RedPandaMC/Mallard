@@ -6,8 +6,8 @@ const features = [
   ['04', 'Restriction popups', 'A Dismiss/Snooze popup when a rule fires, with a one-click path to disable Mallard itself. Nothing is ever disabled automatically. Simulate first to see what would fire before enabling.'],
   ['05', 'Branch tracking', 'Every event tagged to the active git branch and workspace. Set per-branch credit caps in settings. A repo selector in the dashboard isolates spend to one project.'],
   ['06', 'GitHub billing', 'Optional sign-in pulls authoritative spend from GitHub\'s billing API, across all your machines, not just this one. Every other feature works without it.'],
-  ['07', 'Metric streaming', 'Publish a usage feature vector to a self-hosted server after each snapshot. Webhook (API key, Bearer, mTLS) or MQTT over WebSocket.'],
-  ['08', 'Offline & private', 'Reads only the OTel log files Copilot already writes locally. No account, no telemetry, no background requests. Pricing manifests update daily; bundled copy is the fallback.'],
+  ['07', 'Metric streaming', 'Stream each priced usage event to a self-hosted server as it is ingested. Webhook (API key, Bearer, mTLS) or MQTT over WebSocket.'],
+  ['08', 'Offline & private', 'Reads the log files Copilot and Claude Code already write locally. No account and no telemetry. The only background requests are two reference fetches (token prices and currency rates) that carry no usage data; bundled copies are the fallback.'],
 ];
 
 const stack = [
@@ -25,10 +25,10 @@ const stack = [
     <section class="ml-hero">
       <div class="ml-hero-l">
         <div class="ml-eyebrow">
-          <span class="ml-num">01</span><span class="ml-rule"></span><span>Copilot spend tracker · VS&nbsp;Code</span>
+          <span class="ml-num">01</span><span class="ml-rule"></span><span>Copilot and Claude Code spend tracker · VS&nbsp;Code</span>
         </div>
         <h1 class="ml-h1">Get your<br />Copilot spend<br />all in a <span class="ml-red">row</span>.</h1>
-        <p class="ml-sub">Mallard reads Copilot's local usage logs and shows a live dashboard of spend, model usage, and where every credit goes. No sign-in, no telemetry.</p>
+        <p class="ml-sub">Mallard reads Copilot's and Claude Code's local usage logs and shows a live dashboard of spend, model usage, and where every credit goes. No sign-in, no telemetry.</p>
         <div class="ml-cta">
           <a class="ml-btn ml-btn-primary" href="/guide/getting-started">Get started</a>
           <a class="ml-btn ml-btn-ghost" href="https://github.com/RelativelyUnknown/Mallard">View on GitHub</a>

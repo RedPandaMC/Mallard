@@ -4,18 +4,19 @@ Mallard is a local-first spend tracker for GitHub Copilot and Claude Code. No si
 
 ## Data sources
 
-Mallard reads whichever local usage logs are present: Copilot's OTel logs and Claude Code's JSONL session logs. Both are tracked automatically and simultaneously if both tools are installed and used; each event is tagged with its source connector, so the dashboard, alert rules, and exports can all break spend down by tool as well as by model, surface, and repo.
+Mallard reads whichever local usage logs are present: Copilot's OTel logs and Claude Code's JSONL session logs. Both are tracked automatically and simultaneously if both tools are installed and used, and new usage shows up in the dashboard, status bar and alerts within a few seconds; each event is tagged with its source connector, so the dashboard, alert rules, and exports can all break spend down by tool as well as by model, surface, and repo.
 
 ## Dashboard
 
 Open from the activity bar icon or **Mallard: Open Dashboard**. The dashboard shows:
 
-- **KPI cards**: today, month-to-date, projected month-end, and top model
+- **Date range**: the chips above the charts (Today, 7d, 30d, This month, All time) set the range every chart and card reads; the dashboard opens on All time
+- **KPI cards**: today, month-to-date, projected month-end, and top model. The month cards total the month inside the selected range and say so ("Since Nov 24" when the range starts after the 1st); in Credits mode they show the cost beside the credits
 - **Spend gauge** (sidebar): the month's spend against `mallard.monthlyBudget`, amber from 80% and red from 100%; with no budget set it shows the month's spend alone
 - **30-day bar chart**: daily spend with a daily-budget line and a projected-pace line
 - **Model breakdown**: top models by credits
 - **Activity heatmap**: a year of days as square cells, GitHub-style, with month ticks; it opens on the newest week
-- **Cost-type chart**: input vs output token spend (plus cache and thinking categories for Claude Code sessions). Categories with no attributed spend are hidden — a reserved `tool` category exists in the schema but no local log source produces it yet.
+- **Cost-type chart**: input vs output token spend (plus cache and thinking categories for Claude Code sessions). Categories with no attributed spend are hidden. The `tool` category exists in the schema, but no local log source reports it.
 - **Usage by weekday** and **by hour**: when in the week and the day the spend happens, as plain bars with value axes
 
 A pop-out button opens the same view as a full editor tab.
@@ -116,7 +117,7 @@ An event's attribution is fixed when it is first stored and never silently relab
 
 ## GitHub billing reconciliation
 
-Run **Mallard: Sign In to GitHub** to pull the authoritative Copilot charge from GitHub's billing API: spend across all your machines, not just the current one. Sign-in is optional; all other features work without it.
+Run **Mallard: Sign In to GitHub** to pull the authoritative Copilot charge from GitHub's billing API: spend across all your machines, not just the current one. Sign-in is optional; all other features work without it. If the sign-in prompt is dismissed or unavailable, Mallard says so and offers a personal access token instead (see [Troubleshooting](./troubleshooting.md#github-sign-in)).
 
 This is Copilot-specific and stays that way: GitHub exposes a user-scoped billing API an individual can authenticate against with their own account. Anthropic's usage/cost API is organization-admin-scoped, not something an individual Claude Code user can call the way they call GitHub's. Claude Code spend is always local-log-based (estimated), the same way Copilot spend is before you sign in.
 

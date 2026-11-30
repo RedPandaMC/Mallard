@@ -6,18 +6,10 @@ All commands are available from the Command Palette (`Ctrl+Shift+P` or
 ## Mallard: Open Dashboard
 
 ID `mallard.openDashboard`. Opens or focuses the dashboard in an editor tab.
-The activity-bar sidebar (opened via its pop-out button) shows a segmented
-spend gauge and a ranked model list; the editor-tab dashboard shows the
-detailed charts:
-
-- KPI cards: today, month-to-date, projected month-end, top model
-- A 30-day bar chart with a projected-pace line
-- A model breakdown (top eight by credits)
-- A flow chart of model to surface
-- A spend-by-cost-type chart (input and output), shown when that detail is
-  available
-- A repo selector, shown when more than one repo is present, so you can attribute
-  usage per workspace
+The activity-bar sidebar shows a segmented spend gauge and a ranked model list,
+and its pop-out button opens the same dashboard; the editor-tab dashboard shows
+the detailed charts. The [Features](../guide/features.md#dashboard) page lists
+every card and chart.
 
 ## Mallard: Refresh Now
 
@@ -44,8 +36,9 @@ ID `mallard.showLogPath`. Lists the log directories Mallard is watching (Copilot
 and Claude Code) and how many files it found. Useful when the dashboard shows
 the empty state. If nothing is found, it offers to run **Enable Copilot Usage
 Tracking**; Copilot's export file can be overridden with
-`mallard.copilotOtelPath`. Claude Code's log directory is auto-detected and has
-no override setting.
+`mallard.copilotOtelPath`. Claude Code's log directories are auto-detected; the
+`CLAUDE_CONFIG_DIR` environment variable replaces the default locations
+(comma-separated for several).
 
 ## Mallard: Enable Copilot Usage Tracking
 
@@ -77,7 +70,9 @@ contains no external requests.
 
 ID `mallard.signIn`. Starts a GitHub session so Mallard can fetch authoritative
 Copilot billing data. If you are already signed in to GitHub in VS Code this
-usually succeeds without a prompt. Once connected, the dashboard shows a
+usually succeeds without a prompt; otherwise a notification shows while VS Code
+waits for you. If the sign-in does not complete, Mallard says why and offers
+**Use a token** ([Troubleshooting](../guide/troubleshooting.md#github-sign-in)). Once connected, the dashboard shows a
 connected status with the actual Copilot charge reported by GitHub, which
 aggregates usage across every machine you use. This is Copilot-specific:
 GitHub exposes a user-scoped billing API that Anthropic doesn't, so there's no
@@ -89,8 +84,13 @@ log-based (estimated).
 ID `mallard.exportData`. Exports the raw event log to a file. A save dialog lets
 you choose CSV or JSON format: the format is inferred from the file extension
 you type (`.csv` or `.json`). The output contains one row per event with all
-stored fields (timestamp, model, surface, source, credits, cost, tokens, repo,
-branch).
+stored fields: `id`, `ts` (epoch ms), `modelId`, `surface`, `source`, `credits`,
+`cost`, `promptTokens`, `completionTokens`, `estimated`, `repo`,
+`costByCategory`, `branch`, `attribution`, `language`, `requests`,
+`cacheReadTokens`, `cacheCreationTokens`, `thinkingTokens` and
+`cacheCreation1hTokens` (the part of the cache writes that used the 1-hour
+cache lifetime). Credits and cost are priced with the current prices at export
+time.
 
 ## Mallard: Manage Credentials
 

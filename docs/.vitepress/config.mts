@@ -6,7 +6,7 @@ import { withMermaid } from 'vitepress-plugin-mermaid';
 // this lands on main; until then the published docs link may 404 briefly.
 const site = 'https://relativelyunknown.github.io/Mallard';
 const ogImage = `${site}/brand/og-dark.png`;
-const desc = "Mallard reads Copilot's local usage logs and shows a live dashboard of spend, model usage, and where every credit goes. No telemetry by default; sign-in and export are opt-in.";
+const desc = "Mallard reads Copilot's and Claude Code's local usage logs and shows a live dashboard of spend, model usage, and where every credit goes. No telemetry by default; sign-in and export are opt-in.";
 
 export default withMermaid(defineConfig({
   title: 'Mallard',
@@ -21,13 +21,13 @@ export default withMermaid(defineConfig({
     ['link', { rel: 'alternate icon', href: '/Mallard/favicon.ico', sizes: 'any' }],
     ['meta', { name: 'theme-color', content: '#E5231B' }],
     ['meta', { property: 'og:type', content: 'website' }],
-    ['meta', { property: 'og:title', content: 'Mallard: Copilot spend tracker' }],
+    ['meta', { property: 'og:title', content: 'Mallard: Copilot and Claude Code spend tracker' }],
     ['meta', { property: 'og:site_name', content: 'Mallard' }],
     ['meta', { property: 'og:url', content: `${site}/` }],
     ['meta', { property: 'og:description', content: desc }],
     ['meta', { property: 'og:image', content: ogImage }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
-    ['meta', { name: 'twitter:title', content: 'Mallard: Copilot spend tracker' }],
+    ['meta', { name: 'twitter:title', content: 'Mallard: Copilot and Claude Code spend tracker' }],
     ['meta', { name: 'twitter:description', content: desc }],
     ['meta', { name: 'twitter:image', content: ogImage }],
   ],
