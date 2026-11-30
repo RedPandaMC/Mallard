@@ -29,5 +29,9 @@ export async function showOnboarding(
   context: vscode.ExtensionContext,
   setupGate: ConnectorSetupGate,
 ): Promise<void> {
-  await runOnboarding(ONBOARDING_STEPS, { context, setupGate });
+  const shown = await runOnboarding(ONBOARDING_STEPS, { context, setupGate });
+  // Asked for by name, so never answer with silence.
+  if (shown === 0) {
+    void vscode.window.showInformationMessage('Mallard: nothing to set up right now. Your usage sources are already detected.');
+  }
 }

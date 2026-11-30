@@ -11,11 +11,12 @@ Mallard reads whichever local usage logs are present: Copilot's OTel logs and Cl
 Open from the activity bar icon or **Mallard: Open Dashboard**. The dashboard shows:
 
 - **KPI cards**: today, month-to-date, projected month-end, and top model
-- **Spend gauge**: credits used against your included allowance, with severity colouring at 80% and 100% of budget
-- **30-day bar chart**: daily spend with a projected-pace line and previous-period comparison bars
+- **Spend gauge** (sidebar): the month's spend against `mallard.monthlyBudget`, amber from 80% and red from 100%; with no budget set it shows the month's spend alone
+- **30-day bar chart**: daily spend with a daily-budget line and a projected-pace line
 - **Model breakdown**: top models by credits
-- **Sankey flow chart**: credits from each model to each surface (chat, inline, agent, edit)
+- **Activity heatmap**: a year of days as square cells, GitHub-style, with month ticks; it opens on the newest week
 - **Cost-type chart**: input vs output token spend (plus cache and thinking categories for Claude Code sessions). Categories with no attributed spend are hidden — a reserved `tool` category exists in the schema but no local log source produces it yet.
+- **Usage by weekday** and **by hour**: when in the week and the day the spend happens, as plain bars with value axes
 
 A pop-out button opens the same view as a full editor tab.
 
@@ -27,87 +28,79 @@ Four more charts sit behind the **Add chart** button, hidden until you want them
 - **Cost categories over time** — a stacked view of input/output/cache/thinking/tool cost per day, showing how the mix shifts.
 - **Tokens over time** — daily token volume, with request counts in the tooltip.
 - **GitHub billing items** — net amount per model/SKU from the billing API (needs sign-in).
-- **≈ By language** — spend per programming language, detected from the active editor the same way the repo heuristic works (live events only, never backfill). The `≈` in the title is deliberate: treat it as directional.
 
-Added charts behave like the stock ones: drag, resize, hide, all persisted to `config.json`.
+Added charts behave like the stock ones: drag, resize and hide them like any other panel.
 
 ## Layout
 
-Use **Resize** and **Move** to drag, resize, or hide panels. Your arrangement is saved automatically into `config.json`. **Reset layout** restores defaults.
+The analysis charts sit on a freeform grid (four columns wide). Press **Edit layout** to change it, and **Edit layout** again when you are done. While editing:
+
+- **Mouse or touch**: drag a panel by its header to move it, and drag its edge or bottom-right corner to resize it. Panels never overlap; neighbours make room.
+- **Hide**: the eye button on a panel's header removes it from the grid. **Add chart** lists hidden panels and brings one back.
+- **Reset layout** restores the default arrangement.
+
+Your arrangement is saved automatically in VS Code's own storage for the extension (not in the settings) and survives restarts. In a narrow window (700 px or less) the grid collapses to one column; editing is switched off there, and your wide layout is left untouched.
+
+### Moving and resizing with the keyboard
+
+Every panel has a **move handle** (a grip button in its header) that is reachable with Tab while editing. A screen reader announces each step.
+
+| Key | Does |
+| --- | --- |
+| `Space` or `Enter` on the move handle | **Lift** the panel |
+| Arrow keys | Move the lifted panel one column left or right, or past the nearest panel above or below |
+| `R` | Switch between moving and **resizing** |
+| Arrow keys while resizing | `Right` / `Left` make it one column wider / narrower; `Down` / `Up` make it one height step taller / shorter (compact, normal, tall) |
+| `Space` or `Enter` | **Drop** the panel where it is, saving the change |
+| `Escape` | **Cancel**: every panel goes back to where it was when you lifted |
+
+Moving focus away from the move handle drops the panel. Announcements give the column and an ordinal row band (for example "Models moved to column 3, row band 1"), and name any panel that had to make room.
 
 ## Budget and alerts
 
-Set a monthly budget, included-credit allowance, daily threshold, and velocity alert from the dashboard or directly in `config.json` (click **Edit alert rules**):
+Set a monthly budget, included-credit allowance, daily threshold, and velocity alert in VS Code Settings (click **Edit alert rules** to open them):
 
 ```json
-{
-  "monthlyBudget": 20,
-  "includedCredits": 300,
-  "dailyCreditAlert": 50,
-  "alerts": { "velocityEnabled": true, "velocityCreditsPerHour": 40 }
-}
+"mallard.monthlyBudget": 20,
+"mallard.includedCredits": 300,
+"mallard.dailyCreditAlert": 50,
+"mallard.alerts.velocityEnabled": true,
+"mallard.alerts.velocityCreditsPerHour": 40
 ```
 
 ## Custom alert rules
 
-Write precise conditions using a JSONLogic-inspired language. Rules can fire VS Code notifications on any combination of spend, velocity, model, surface, branch, or time-of-day signals:
+Add your own threshold alerts to the `mallard.alerts.rules` setting. A rule compares one metric (today's, this month's or the forecast's credits and cost, the budget percentage, the spending rate, the last 7 days, the current branch, or one model or repository) with a number, and has a cooldown that is remembered across reloads:
 
 ```json
-{
-  "rules": [{
-    "id": "daily-high",
-    "severity": "warning",
-    "message": "{{today.credits}} credits used today, slow down.",
-    "when": { ">": [{ "var": "today.credits" }, 100] },
-    "cooldown": "2h"
-  }]
-}
+"mallard.alerts.rules": [
+  { "id": "big-day", "metric": "today.credits", "op": ">", "value": 100, "cooldown": "2h", "severity": "warning" }
+]
 ```
 
-## Rule groups
-
-Group rules to toggle a whole set at once from the dashboard without deleting them:
-
-```json
-{
-  "groups": [{ "id": "work-hours", "label": "Work-hour rules", "active": true }],
-  "rules": [{
-    "id": "velocity",
-    "severity": "warning",
-    "message": "High velocity during work hours.",
-    "when": { ">": [{ "var": "velocity.creditsPerHour" }, 40] },
-    "active": { "var": "group.work-hours" }
-  }]
-}
-```
+Give a rule a `title` for a friendlier notification: `Big day — now 113 credits, alert when > 100 credits`. Without one Mallard names it after the metric ("Today's credits"). The built-in alerts speak plainly: `You've used 82% of your monthly budget`, `Daily credit alert: 52 credits used today (limit 50)`. See the [alert rules reference](../reference/alert-rules.md) for every metric, the built-in alerts and how your old `config.json` rules were converted.
 
 ## Restriction popups
 
-Add a `restrict` block to any rule to show a popup when the condition fires. No extensions are disabled; the popup creates friction.
+Add `"restrict": true` to a rule to show a popup while its condition holds. No extensions are disabled; the popup creates friction. `clearBelow` keeps the restriction until the metric has dropped below a number:
 
 ```json
-{
-  "id": "budget-exhausted",
-  "severity": "critical",
-  "message": "Monthly budget exhausted.",
-  "when": { ">=": [{ "var": "budget.percentOfBudget" }, 1] },
-  "restrict": {}
-}
+{ "id": "budget-exhausted", "metric": "budget.percentOfBudget", "op": ">=", "value": 1, "cooldown": "4h", "severity": "critical", "restrict": true, "clearBelow": 0.9 }
 ```
 
-The popup shows Dismiss, Snooze 15m, Snooze 1h, and Disable Mallard... buttons. Disable Mallard... opens the Extensions view so you can turn Mallard off yourself; it is a manual step, never an automatic one.
+The popup shows Dismiss, Snooze 15m, Snooze 1h, and Disable Mallard... buttons. Disable Mallard... opens the Extensions view so you can turn Mallard off yourself; it is a manual step, never an automatic one. Restrictions on `velocity.creditsPerHour` work too: they read the same recent-spend history as the velocity alert.
 
 Run **Mallard: Simulate Restriction State** from the Command Palette for a dry run. It reports what would happen without disabling anything.
 
 ## Branch-aware tracking
 
-Every event is tagged to the active git branch and repo. Set per-branch credit caps in `config.json`:
+Every event is tagged to the active git branch and repo. Set per-branch credit caps in the `mallard.branchBudgets` setting:
 
 ```json
-{ "branchBudgets": { "feature/big-refactor": 500, "main": 200 } }
+"mallard.branchBudgets": { "feature/big-refactor": 500, "main": 200 }
 ```
 
-When a branch hits its cap, Mallard fires a critical notification (4-hour cooldown). Custom rules can reference `currentBranchCredits` and `branchBudgets.<branch>` in conditions.
+When a branch hits its cap, Mallard shows a warning notification (4-hour cooldown). Custom rules can use the `currentBranchCredits` metric.
 
 ## Per-repo filtering and attribution
 
@@ -117,7 +110,7 @@ A dropdown in the dashboard filters all charts and KPIs to a single repo. How an
 |---|---|
 | **Authoritative** | The log line itself names the workspace. Claude Code records the session's working directory per line, so its events are attributed reliably — even when old sessions are ingested later. |
 | **Heuristic** (`≈`) | Copilot's logs carry no workspace path, so live events are attributed to the repo of the active editor at parse time — usually right, but a guess. Repos with heuristic spend are marked `≈` in the dropdown and the repository chart. |
-| **Unattributed** | No trustworthy signal. Historical events found during a backfill (first install, or **Rebuild Ingested Data**) are never attributed by the heuristic — the usage happened before the current editor state existed, so guessing would silently blame the wrong repo. They land in the `unattributed` bucket instead. |
+| **Unattributed** | No trustworthy signal. Historical events found during a backfill (first install, or **Clear and Rebuild Ingested Data**) are never attributed by the heuristic — the usage happened before the current editor state existed, so guessing would silently blame the wrong repo. They land in the `unattributed` bucket instead. |
 
 An event's attribution is fixed when it is first stored and never silently relabeled by a later re-read.
 
@@ -135,8 +128,10 @@ Mallard can stream usage events to a self-hosted server via webhook or MQTT — 
 
 **Mallard: Export Monthly Report** saves a standalone, printable HTML file. No external requests; prints to PDF from any browser.
 
-**Mallard: Export Usage Data** exports the raw event log as CSV or JSON, one row per event with timestamp, model, surface, source, credits, cost, tokens, repo, and branch.
+**Mallard: Export Usage Data** exports the raw event log as CSV or JSON, one row per event with timestamp, model, surface, source, credits, cost, tokens (including cache and 1-hour cache writes), repo, and branch.
 
 ## Automatic pricing
 
 Credit multipliers ship with the extension and refresh daily from a validated URL. The bundled copy is the fallback when the network is unavailable. Override with `mallard.pricingManifestUrl` for a custom plan.
+
+Per-token prices for exact Claude Code costs come from keyless public APIs (OpenRouter, then LiteLLM), so no API key is needed. A snapshot of them is bundled in the extension and refreshed weekly by a CI job, so costs are exact even on a first start without network. See the [pricing reference](../reference/pricing.md) for the order of sources and the refresh job.

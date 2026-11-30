@@ -9,10 +9,9 @@ const hostConfig = {
   bundle: true,
   format: 'cjs',
   platform: 'node',
-  target: 'node20',
-  // DuckDB ships a native (N-API) binding that cannot be bundled; load it from
-  // node_modules at runtime. N-API is ABI-stable across Node and Electron.
-  external: ['vscode', '@duckdb/node-api'],
+  target: 'node22',
+  // `node:sqlite` is a Node built-in, so esbuild leaves it external on its own.
+  external: ['vscode'],
   outfile: 'dist/extension.js',
   sourcemap: !production,
   minify: production,

@@ -46,6 +46,7 @@ require.cache['__vscode_stub__'] = {
       activeTextEditor: undefined,
       activeColorTheme: { kind: 2 /* Dark */ },
       showWarningMessage: () => Promise.resolve(undefined),
+      withProgress: (_options, task) => task(),
       showInformationMessage: () => Promise.resolve(undefined),
       showInputBox: () => Promise.resolve(undefined),
       showQuickPick: () => Promise.resolve(undefined),
@@ -56,6 +57,7 @@ require.cache['__vscode_stub__'] = {
       executeCommand: () => Promise.resolve(undefined),
     },
     ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
+    ProgressLocation: { Notification: 15 },
     ViewColumn: { Active: -1, Beside: -2, One: 1, Two: 2, Three: 3 },
     ColorThemeKind: { Light: 1, Dark: 2, HighContrast: 3, HighContrastLight: 4 },
     Uri: {

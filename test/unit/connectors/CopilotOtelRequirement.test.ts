@@ -3,7 +3,7 @@ import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { CopilotOtelRequirement } from '../../../src/extension-backend/ingest/CopilotOtelRequirement';
+import { CopilotOtelRequirement, copilotTelemetryFailure } from '../../../src/extension-backend/ingest/CopilotOtelRequirement';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 const ws = vscode.workspace as Mutable<typeof vscode.workspace>;
@@ -53,7 +53,7 @@ describe('CopilotOtelRequirement', () => {
       assert.ok(writes.some((w) => w[0] === 'otel.exporterType' && w[1] === 'file'));
       assert.ok(writes.some((w) => w[0] === 'otel.outfile' && String(w[1]).endsWith('copilot-otel.jsonl')));
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -68,5 +68,15 @@ describe('CopilotOtelRequirement', () => {
     } finally {
       await fs.rm(base, { recursive: true, force: true });
     }
+  });
+
+  it('explains a missing Copilot Chat instead of echoing VS Code\'s internal error', () => {
+    const raw = new Error('Unable to write to User Settings because github.copilot.chat.otel.exporterType is not a registered configuration.');
+    raw.name = 'CodeExpectedError';
+    const message = copilotTelemetryFailure(raw);
+    assert.match(message, /Copilot Chat extension is not installed or enabled/);
+    assert.doesNotMatch(message, /CodeExpectedError|registered configuration/);
+    assert.match(copilotTelemetryFailure(new Error('disk full')), /could not enable Copilot telemetry: disk full$/);
+    assert.match(copilotTelemetryFailure('plain text'), /: plain text$/);
   });
 });

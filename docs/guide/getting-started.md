@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- VS Code 1.95 or later
+- VS Code 1.101 or later (see [Supported platforms](./platforms.md) for operating systems, forks and remote windows)
 - [GitHub Copilot](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot) and/or Claude Code installed and active
 
 Mallard reads local usage logs these tools write to disk — no sign-in or API token required. **Claude Code** works out of the box (Mallard auto-discovers its JSONL session logs). **GitHub Copilot does not write local usage by default**: you enable its OpenTelemetry exporter once and Mallard ingests the resulting file. Install one or both; Mallard tracks whichever it finds. Prefer zero setup? Sign in to GitHub for authoritative Copilot billing instead (see below).
@@ -36,7 +36,7 @@ Run **Mallard: Sign In to GitHub** (or use the dashboard button) to pull the aut
 
 ## Where your data lives
 
-Ingested usage is stored in a local DuckDB database in the extension's storage directory and persists across VS Code restarts — history stays intact even after the source logs rotate away. If the numbers ever look wrong, **Mallard: Rebuild Ingested Data** wipes the recorded usage and re-parses every log from scratch.
+Ingested usage is stored in a local SQLite database (`events.sqlite`) in the extension's storage directory, shared by every VS Code window and persists across VS Code restarts — history stays intact even after the source logs rotate away. If the numbers ever look wrong, **Mallard: Clear and Rebuild Ingested Data** wipes the recorded usage and re-parses every log from scratch.
 
 ## Uninstalling
 

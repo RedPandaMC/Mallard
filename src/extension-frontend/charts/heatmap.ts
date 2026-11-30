@@ -18,6 +18,14 @@ const WEEKDAY_LABELS = ['', 'Mon', '', 'Wed', '', 'Fri', ''];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const BUCKET_COUNT = 4; // non-zero intensity levels, plus a 0 = "no activity" bucket
 
+// Cells are squares: one side length for the whole grid, chosen to fit the panel (see `fit`).
+const MIN_CELL = 9;
+const MAX_CELL = 26;
+const DEFAULT_CELL = 11;
+const CELL_GAP = 3;
+/** Room the month row and the legend take above and below the grid. */
+const CHROME_HEIGHT = 12 + 2 + 4 + 14;
+
 function bucketOf(value: number, max: number): number {
   if (value <= 0 || max <= 0) return 0;
   const ratio = value / max;
@@ -32,6 +40,20 @@ function bucketOf(value: number, max: number): number {
  *  cells, so weekday/month derived here always match the label. */
 function parseLocalDate(dateStr: string): Date {
   return new Date(`${dateStr}T00:00:00`);
+}
+
+/** "46 active days · busiest Nov 27 (655 cr)": what the squares add up to, for the row beside the legend. */
+export function summarize(cells: ReadonlyArray<{ date: string; value: number }>): string {
+  let active = 0;
+  let busiest: { date: string; value: number } | undefined;
+  for (const c of cells) {
+    if (c.value <= 0) continue;
+    active++;
+    if (!busiest || c.value > busiest.value) busiest = c;
+  }
+  if (!busiest) return '';
+  const day = parseLocalDate(busiest.date);
+  return `${active} active day${active === 1 ? '' : 's'} \u00b7 busiest ${MONTH_NAMES[day.getMonth()]} ${day.getDate()} (${formatCredits(busiest.value)} cr)`;
 }
 
 class HeatmapGrid implements HeatmapHandle {
@@ -52,10 +74,26 @@ class HeatmapGrid implements HeatmapHandle {
     this.render(cells, max);
   }
 
-  resize(): void {}
+  /** The panel was resized: pick the square side again. */
+  resize(): void {
+    this.fit();
+  }
   /** Colors are plain CSS var() references, so a theme change repaints
    *  automatically via the cascade — no re-render needed. */
   reinit(): void {}
+
+  /**
+   * The largest square side that keeps all seven rows inside the panel's height, so the grid fills the panel
+   * instead of leaving it empty below a year squeezed into its width. The weeks that do not fit scroll sideways
+   * (the newest is in view).
+   */
+  private fit(): void {
+    const height = this.el.clientHeight;
+    const cell = height > 0
+      ? Math.floor((height - CHROME_HEIGHT - 6 * CELL_GAP) / 7)
+      : DEFAULT_CELL;
+    this.el.style.setProperty('--hm-cell', `${Math.min(MAX_CELL, Math.max(MIN_CELL, cell))}px`);
+  }
 
   private render(cells: ReadonlyArray<{ date: string; value: number }>, max: number): void {
     const first = parseLocalDate(cells[0]!.date);
@@ -64,12 +102,12 @@ class HeatmapGrid implements HeatmapHandle {
 
     const grid = document.createElement('div');
     grid.className = 'wv-heatmap-grid';
-    grid.style.gridTemplateColumns = `repeat(${columns}, 1fr)`;
-    grid.style.gridTemplateRows = 'repeat(7, 1fr)';
+    grid.style.gridTemplateColumns = `repeat(${columns}, var(--hm-cell))`;
+    grid.style.gridTemplateRows = 'repeat(7, var(--hm-cell))';
 
     const monthRow = document.createElement('div');
     monthRow.className = 'wv-heatmap-months';
-    monthRow.style.gridTemplateColumns = `repeat(${columns}, 1fr)`;
+    monthRow.style.gridTemplateColumns = `repeat(${columns}, var(--hm-cell))`;
     let lastMonth = -1;
     // Suppress a month label that would sit within a few columns of the previous
     // one (a short month at a narrow panel width), so adjacent labels like
@@ -135,11 +173,29 @@ class HeatmapGrid implements HeatmapHandle {
     const moreLabel = document.createElement('span');
     moreLabel.textContent = 'More';
     legend.appendChild(moreLabel);
+    const summary = document.createElement('span');
+    summary.className = 'wv-heatmap-summary';
+    summary.textContent = summarize(cells);
+    legend.appendChild(summary);
+
+    // A year of weeks is wider than the panel, and the newest week (the one that matters) is at the far end:
+    // open scrolled to it, and keep a reader who scrolled back where they were across live re-renders.
+    const previous = this.el.querySelector<HTMLElement>('.wv-heatmap-scroll');
+    const keep = previous && previous.scrollLeft + previous.clientWidth < previous.scrollWidth - 2 ? previous.scrollLeft : null;
 
     this.el.innerHTML = '';
     this.el.classList.add('wv-heatmap');
     this.el.appendChild(scroll);
     this.el.appendChild(legend);
+
+    this.fit(); // before placing the scroll: the square side decides how wide the grid is
+    const place = (): void => {
+      this.fit();
+      scroll.scrollLeft = keep ?? scroll.scrollWidth;
+    };
+    place();
+    // The panel may not have been laid out yet (lazy mount, hidden until it scrolls into view).
+    requestAnimationFrame(place);
   }
 }
 

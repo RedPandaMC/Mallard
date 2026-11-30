@@ -128,7 +128,7 @@ export interface WorktreeInfo {
  */
 export function listWorktrees(repoPath: string): Promise<WorktreeInfo[]> {
   return new Promise((resolve) => {
-    execFile('git', ['worktree', 'list', '--porcelain'], { cwd: repoPath }, (err, stdout) => {
+    execFile('git', ['worktree', 'list', '--porcelain'], { cwd: repoPath, windowsHide: true }, (err, stdout) => {
       if (err) { resolve([]); return; }
       const worktrees: WorktreeInfo[] = [];
       let current: Partial<WorktreeInfo> | null = null;
