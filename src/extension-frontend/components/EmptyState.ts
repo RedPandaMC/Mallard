@@ -10,13 +10,13 @@ export function mountEmptyState(el: HTMLElement): EmptyStateHandle {
       <i class="codicon codicon-broadcast wv-empty-icon" aria-hidden="true"></i>
       <h2 class="wv-empty-title">No signal yet</h2>
       <p class="wv-empty-body">
-        Mallard reads Copilot's local OTel log files automatically.<br/>
-        No log files were found at the expected location.
+        Mallard reads the local usage logs of Claude Code and GitHub Copilot, and keeps looking: the first session
+        you run shows up here within about half a minute, with no reload.
       </p>
       <ol class="wv-empty-steps">
-        <li>Make sure GitHub Copilot is installed and you have used it recently.</li>
-        <li>Run <strong>Mallard: Show Detected Log Path</strong> to verify discovery.</li>
-        <li>If no path is found, set <code>mallard.copilotLogPath</code> in settings.</li>
+        <li><strong>Claude Code:</strong> use it once in any folder. Its logs appear under <code>~/.claude/projects</code> (or the folder in <code>CLAUDE_CONFIG_DIR</code>).</li>
+        <li><strong>Copilot:</strong> use <strong>Enable Copilot tracking</strong> below, or point <code>mallard.copilotOtelPath</code> at Copilot's OpenTelemetry export file.</li>
+        <li>Run <strong>Mallard: Show Detected Log Path</strong> to see where Mallard is looking.</li>
       </ol>
       <div class="wv-empty-actions">
         <button class="wv-btn wv-btn--primary" id="empty-refresh">

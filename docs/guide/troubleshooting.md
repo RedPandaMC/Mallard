@@ -47,19 +47,29 @@ If you point Copilot's OTel exporter at a file and sync it to the remote (e.g. v
 
 ## Data cleared after uninstall {#data-cleared}
 
-VS Code does not delete extension storage when you uninstall an extension. Run **Mallard: Prepare for Uninstall** before uninstalling if you want to remove the DuckDB event store and all cached state. Reinstalling without clearing first will restore your historical data.
+VS Code does not delete extension storage when you uninstall an extension. Run **Mallard: Prepare for Uninstall** before uninstalling if you want to remove the event store and all cached state. Reinstalling without clearing first will restore your historical data.
+
+## Mallard needs VS Code 1.101+ (node:sqlite unavailable) {#vscode-version}
+
+Mallard keeps its history in `events.sqlite`, through the `node:sqlite` module built into VS Code's own Node runtime. VS Code 1.101 is the first version whose runtime loads it without a flag. On an older VS Code (or a fork built on an older Node) the Marketplace does not offer the extension. If it is installed anyway, Mallard shows the warning *"Mallard stores usage in Node's built-in SQLite (node:sqlite), which this editor does not provide"* and keeps usage **in memory only**: the dashboard works, but history is rebuilt from the logs on every start and is lost when the window closes. The **Mallard** output channel has the same message with the underlying error (`ERR_UNKNOWN_BUILTIN_MODULE`).
+
+- **Update VS Code** (Help → About shows the version). Releases after 0.2.0 need 1.101 or newer; a VS Code fork must be built on Electron 35 / Node 22.15 or newer.
+- On VS Code 1.101 to 1.115 the extension host log shows `ExperimentalWarning: SQLite is an experimental feature`. This is expected and harmless.
+- If you cannot update, stay on Mallard 0.2.0, the last release that bundled its own database.
 
 ## Alert rule not firing {#rule-not-firing}
 
-Rules are skipped silently when any of these conditions are true:
+A rule in `mallard.alerts.rules` stays quiet when any of these is true:
 
-**Cooldown not elapsed**: the default cooldown is 1 hour even if you don't set one. A rule that fired recently won't fire again until the cooldown window passes. Set a shorter `cooldown` (e.g. `"5m"`) while testing, then restore it.
+**The rule has a mistake**: a rule with an unknown `metric`, a bad `cooldown` (`"1 hour"` instead of `"1h"`), a missing field or a repeated `id` is skipped, and the reason is written once to the **Mallard** output channel (`View → Output → Mallard`). All six fields `id`, `metric`, `op`, `value`, `cooldown` and `severity` are required.
 
-**`active` condition is false**: if your rule has an `active` field, the rule is skipped entirely when that condition evaluates to false. Check it separately from `when`.
+**Cooldown not elapsed**: a rule that fired recently won't fire again until its `cooldown` has passed, and the cooldown survives a window reload. Rules on `today.*` start over each local day, rules on `month.*`, `budget.*` and `forecast.*` each month. Set a shorter `cooldown` (e.g. `"5m"`) while testing, then restore it. There is no snooze for notifications; changing the rule's `id` forgets its cooldown.
 
-**Rule is snoozed**: clicking Snooze on a notification suppresses that rule until the snooze expires. There is no UI to clear a snooze early; edit the rule's `id` to reset its state, then change it back.
+**The metric is unavailable**: before the first snapshot, without daily totals (`window7d.credits`), or for a model or repository that has no data at all, a comparison is never true (except `!=`). `velocity.creditsPerHour` is `0` until two samples exist, and restarts after midnight.
 
-**`when` condition not met**: use **Mallard: Simulate Restriction State** from the Command Palette to see which rule (if any) would be active right now against the live snapshot. The output channel prints the full evaluation result as JSON.
+**It is silent on purpose**: `"notify": false` and `"restrict": true` rules show no toast (restriction rules show the popup instead).
+
+**The condition is not met**: use **Mallard: Simulate Restriction State** from the Command Palette to see which restriction rule (if any) would be active right now against the live snapshot and the recent spend history; the output channel prints the result as JSON.
 
 ## Metric export disabled {#export-disabled}
 

@@ -5,6 +5,7 @@
  */
 import { Granularity } from '../domain/types';
 
+export const HOUR_MS = 3_600_000;
 export const DAY_MS = 86_400_000;
 
 function pad2(n: number): string {
@@ -47,6 +48,16 @@ export function nextBucketStart(ts: number, g: Granularity): number {
       throw new Error(`Unknown granularity: ${_exhaustive}`);
     }
   }
+}
+
+/**
+ * Epoch ms of local midnight `days` calendar days after (negative: before) the
+ * day containing `ts`. Unlike `ts + days * DAY_MS` this is DST-correct — a
+ * 23h/25h day does not shift the result by an hour into the neighbouring day.
+ */
+export function dayStartOffset(ts: number, days: number): number {
+  const date = new Date(ts);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days).getTime();
 }
 
 /** ISO-8601 week number and its week-year. */

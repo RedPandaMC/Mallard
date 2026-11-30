@@ -1,15 +1,16 @@
 import { strict as assert } from 'assert';
 import * as vscode from 'vscode';
 import { UsageService } from '../../../src/extension-backend/app/UsageService';
-import type { IEventSnapshotReader, SnapshotSourceData } from '../../../src/extension-backend/store/EventReader';
+import type { ISnapshotReader } from '../../../src/extension-backend/app/SnapshotReader';
+import type { SnapshotSourceData } from '../../../src/extension-backend/domain/snapshotSource';
 import { PricingService } from '../../../src/extension-backend/pricing/PricingService';
 import { IngestService } from '../../../src/extension-backend/ingest/IngestService';
-import { UserConfigStore } from '../../../src/extension-backend/app/UserConfigStore';
 import { CurrencyService } from '../../../src/extension-backend/pricing/CurrencyService';
 import type { VscodeHost } from '../../../src/extension-backend/util/vscodeHost';
 import type { IBillingProvider } from '../../../src/extension-backend/billing/IBillingProvider';
-import type { AlertRule } from '../../../src/extension-backend/domain/types';
+import type { FlatAlertRule } from '../../../src/extension-backend/domain/contracts';
 import { okAsync, errAsync } from 'neverthrow';
+import { FakeConfig, makeFakeConfig } from '../helpers';
 import * as os from 'os';
 import * as path from 'path';
 import { promises as fs } from 'fs';
@@ -35,11 +36,11 @@ const EMPTY_DATA: SnapshotSourceData = {
   weekday: [0, 0, 0, 0, 0, 0, 0],
 };
 
-function makeReader(data: SnapshotSourceData = EMPTY_DATA): IEventSnapshotReader {
+function makeReader(data: SnapshotSourceData = EMPTY_DATA): ISnapshotReader {
   return {
-    readSnapshotCache: async () => data,
-    readFilteredSnapshot: async () => data,
+    read: async () => data,
     creditsByBranch: async () => 0,
+    recentCredits: async () => undefined,
   };
 }
 
@@ -51,7 +52,7 @@ describe('UsageService — start/refresh/fireAlerts/scheduleTimer', () => {
   let dir: string;
   let pricing: PricingService;
   let ingest: IngestService;
-  let userConfig: UserConfigStore;
+  let userConfig: FakeConfig;
   let currency: CurrencyService;
   const origGetConfig = ws.getConfiguration;
 
@@ -61,7 +62,7 @@ describe('UsageService — start/refresh/fireAlerts/scheduleTimer', () => {
       version: 1, pricePerCredit: 0.04, updatedAt: new Date().toISOString(), models: { 'gpt-4o': 1 },
     });
     ingest = new IngestService([]);
-    userConfig = new UserConfigStore(dir);
+    userConfig = makeFakeConfig();
     currency = new CurrencyService(dir);
     ws.getConfiguration = (() => ({
       get: (_k: string, fallback: unknown) => fallback,
@@ -70,7 +71,7 @@ describe('UsageService — start/refresh/fireAlerts/scheduleTimer', () => {
   });
   afterEach(async () => {
     ws.getConfiguration = origGetConfig;
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   it('start() emits a snapshot, schedules the timer, and fires alerts without throwing', async () => {
@@ -118,11 +119,22 @@ describe('UsageService — start/refresh/fireAlerts/scheduleTimer', () => {
     svc.dispose();
   });
 
-  it('onConfigChanged reschedules the timer and recomputes', async () => {
+  it('a configuration change reschedules the refresh timer (the interval may have changed) and recomputes', async () => {
+    const asked: number[] = [];
+    ws.getConfiguration = (() => ({
+      get: (key: string) => (key === 'refreshIntervalMinutes' ? (asked.push(asked.length + 1), 7) : undefined),
+      update: () => Promise.resolve(),
+    })) as unknown as typeof ws.getConfiguration;
+    let snapshots = 0;
     const svc = new UsageService(makeReader(), pricing, ingest, userConfig, currency);
+    svc.onDidChangeSnapshot(() => snapshots++);
     await svc.start();
     await new Promise((r) => setTimeout(r, 50));
-    assert.doesNotThrow(() => svc.onConfigChanged());
+    const [timersBefore, snapshotsBefore] = [asked.length, snapshots];
+    userConfig.fire();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.ok(asked.length > timersBefore, 'the refresh interval was read again');
+    assert.ok(snapshots > snapshotsBefore, 'and a new snapshot was computed');
     svc.dispose();
   });
 
@@ -163,6 +175,56 @@ describe('UsageService — start/refresh/fireAlerts/scheduleTimer', () => {
     svc.dispose();
   });
 
+  it('signInGitHub says so when sign-in did not complete, and "Use a token" opens the token prompt', async () => {
+    const shown: Array<{ msg: string; actions: string[] }> = [];
+    const commands: string[] = [];
+    let choice: string | undefined = 'Use a token';
+    const progress: string[] = [];
+    const host: VscodeHost = {
+      showWarningMessage: async (msg, ...actions) => { shown.push({ msg, actions }); return choice; },
+      executeCommand: async (c) => { commands.push(c); return undefined; },
+      withProgress: async (title, task) => { progress.push(title); return task(); },
+    };
+    const mockBilling: IBillingProvider = {
+      name: 'mock',
+      fetch: () => okAsync({ quota: null, items: [], fetchedAt: Date.now(), totalNetAmount: 0 }),
+      signIn: async () => ({ signedIn: false, reason: 'User did not consent to login.' }),
+      onDidChange: () => ({ dispose() {} }),
+      dispose() {},
+    };
+    const svc = new UsageService(makeReader(), pricing, ingest, userConfig, currency, mockBilling, host);
+    await svc.signInGitHub();
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(progress, ['Mallard: waiting for GitHub sign-in…'], 'the wait is visible while the sign-in is open');
+    assert.equal(shown.length, 1);
+    assert.match(shown[0]!.msg, /did not complete \(User did not consent to login\.\)/);
+    assert.deepEqual(shown[0]!.actions, ['Use a token']);
+    assert.deepEqual(commands, ['mallard.setGitHubPat']);
+
+    choice = undefined;
+    await svc.signInGitHub();
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(commands, ['mallard.setGitHubPat'], 'dismissing the notice does nothing more');
+    svc.dispose();
+  });
+
+  it('signInGitHub stays quiet after a sign-in that worked', async () => {
+    const shown: string[] = [];
+    const host: VscodeHost = { showWarningMessage: async (m) => { shown.push(m); return undefined; }, executeCommand: async () => undefined };
+    const mockBilling: IBillingProvider = {
+      name: 'mock',
+      fetch: () => okAsync({ quota: null, items: [], fetchedAt: Date.now(), totalNetAmount: 0 }),
+      signIn: async () => ({ signedIn: true }),
+      onDidChange: () => ({ dispose() {} }),
+      dispose() {},
+    };
+    const svc = new UsageService(makeReader(), pricing, ingest, userConfig, currency, mockBilling, host);
+    await svc.signInGitHub();
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(shown, []);
+    svc.dispose();
+  });
+
   it('signInGitHub surfaces a PAT-required error instead of silently no-oping', async () => {
     let signInCalled = false;
     const mockBilling: IBillingProvider = {
@@ -186,7 +248,7 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
   let dir: string;
   let pricing: PricingService;
   let ingest: IngestService;
-  let userConfig: UserConfigStore;
+  let userConfig: FakeConfig;
   let currency: CurrencyService;
   const origGetConfig = ws.getConfiguration;
 
@@ -196,7 +258,7 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
       version: 1, pricePerCredit: 0.04, updatedAt: new Date().toISOString(), models: { 'gpt-4o': 1 },
     });
     ingest = new IngestService([]);
-    userConfig = new UserConfigStore(dir);
+    userConfig = makeFakeConfig();
     currency = new CurrencyService(dir);
     ws.getConfiguration = (() => ({
       get: (_k: string, fallback: unknown) => fallback,
@@ -205,30 +267,39 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
   });
   afterEach(async () => {
     ws.getConfiguration = origGetConfig;
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
-  it('applies the config.json currency with a fallback FX rate of 1 when unknown', async () => {
-    const dir2 = await tmpDir();
-    const eurConfig = new UserConfigStore(dir2);
-    await eurConfig.set({ currency: 'EUR' });
+  it('shows USD, not unconverted figures under another code, when the configured currency has no exchange rate', async () => {
+    const eurConfig = makeFakeConfig({ currency: 'EUR' });
     const svc = new UsageService(makeReader(), pricing, ingest, eurConfig, currency);
     await svc.start();
     await new Promise((r) => setTimeout(r, 50));
-    assert.equal(svc.current?.currency, 'EUR');
-    // currentRates() has no EUR entry — the ?? 1 fallback keeps costs unscaled.
+    // currentRates() has no EUR entry: labelling USD amounts "EUR" would be wrong, so the snapshot stays USD.
+    assert.equal(svc.current?.currency, 'USD');
     assert.equal(svc.current?.pricePerCredit, pricing.pricePerCredit);
     svc.dispose();
     eurConfig.dispose();
-    await fs.rm(dir2, { recursive: true, force: true });
+  });
+
+  it('applies the configured currency, converting by its rate, when there is one', async () => {
+    const eurConfig = makeFakeConfig({ currency: 'EUR' });
+    const rated = { currentRates: () => ({ EUR: 0.5 }), onDidChange: () => ({ dispose() {} }) } as unknown as CurrencyService;
+    const svc = new UsageService(makeReader(), pricing, ingest, eurConfig, rated);
+    await svc.start();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(svc.current?.currency, 'EUR');
+    assert.equal(svc.current?.pricePerCredit, pricing.pricePerCredit * 0.5);
+    svc.dispose();
+    eurConfig.dispose();
   });
 
   it('billing-only updates re-emit without re-reading the store', async () => {
     let reads = 0;
-    const reader: IEventSnapshotReader = {
-      readSnapshotCache: async () => { reads += 1; return EMPTY_DATA; },
-      readFilteredSnapshot: async () => { reads += 1; return EMPTY_DATA; },
+    const reader: ISnapshotReader = {
+      read: async () => { reads += 1; return EMPTY_DATA; },
       creditsByBranch: async () => 0,
+      recentCredits: async () => undefined,
     };
     let fireBilling: () => void = () => {};
     const mockBilling: IBillingProvider = {
@@ -250,7 +321,7 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
     fireBilling();
     await new Promise((r) => setTimeout(r, 100));
 
-    assert.equal(reads, readsAfterStart, 'a billing refresh must not hit DuckDB');
+    assert.equal(reads, readsAfterStart, 'a billing refresh must not hit the store');
     assert.equal(billingEmits, 1);
     assert.equal(snapshotEmits, 1, 're-emits merged data so UI surfaces update');
     assert.equal(svc.current?.authStatus, 'signed-in');
@@ -302,14 +373,8 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
       showWarningMessage: (msg: string) => { warnings.push(msg); return Promise.resolve(undefined); },
       executeCommand: () => Promise.resolve(undefined),
     };
-    const rule: AlertRule = {
-      id: 'test-alert',
-      severity: 'warning',
-      message: 'Credits exceeded',
-      when: { '>': [{ var: 'today.credits' }, 0] },
-      notify: true,
-    };
-    await userConfig.set({ rules: [rule] });
+    const rule: FlatAlertRule = { id: 'test-alert', metric: 'today.credits', op: '>', value: 0, cooldown: '1h', severity: 'warning', notify: true };
+    await userConfig.set({ flatRules: [rule] });
     const data: SnapshotSourceData = {
       ...EMPTY_DATA,
       totals: {
@@ -323,8 +388,8 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
     svc.onAlertFired(({ message }) => fired.push(message));
     await svc.start();
     await new Promise((r) => setTimeout(r, 100));
-    assert.ok(warnings.some((w) => w.includes('Credits exceeded')), 'alert warning fired');
-    assert.ok(fired.some((m) => m.includes('Credits exceeded')), 'onAlertFired fired for UI surfaces (e.g. sidebar gauge pulse)');
+    assert.ok(warnings.some((w) => w === "Today's credits — now 10 credits, alert when > 0 credits"), 'alert warning fired');
+    assert.ok(fired.some((m) => m === "Today's credits — now 10 credits, alert when > 0 credits"), 'onAlertFired fired for UI surfaces (e.g. sidebar gauge pulse)');
     svc.dispose();
   });
 });

@@ -2,7 +2,128 @@
 
 ## Unreleased
 
+### Fixed
+
+- **GitHub sign-in no longer fails silently (#74).** Clicking Sign in showed nothing while VS Code waited for you,
+  and nothing at all when the prompt was dismissed or the editor has no GitHub provider. A "waiting for GitHub
+  sign-in" notification now shows while the prompt is open, and a sign-in that did not finish says why and offers
+  to set a personal access token instead. The reason is also written to the Mallard output channel.
+- **Cost accuracy for Claude Code.** Cache writes with the 1-hour lifetime (`cache_creation.ephemeral_1h_input_tokens`)
+  are priced at 2x the input rate instead of 1.25x; they are stored in a new `cacheCreation1hTokens` column (the
+  database upgrades in place, schema version 2) and added to the export. Thinking tokens (`output_tokens_details.thinking_tokens`)
+  are read as the part of the output they are and are no longer charged a second time on top of it.
+- **Compacted history keeps its hour.** Old usage is rolled up per 15 minutes instead of per day, so the
+  "Usage by hour" and weekday views no longer pile every old request at midnight.
+- **A false "Spending fast" alert on every fresh start.** The velocity alert fitted a
+  line through "today's credits" at each refresh, so a first import (0 to 270 credits
+  in seconds) read as millions of credits per hour. The rate now comes from the credits
+  of requests made in the last hour, by their own timestamps.
+- **Dashboard.** The heatmap opens on the newest week instead of the oldest; the By Model
+  chart draws its bars and model names (the cheapest-equivalent ghost bar was thousands
+  of times too long, and the names had no colour); the cost-type legend no longer runs
+  into the ring; very narrow panes show one card per row instead of "$…".
+- **The default range chip matches the data.** The page opened with "This month" lit
+  while every chart showed all of history; it now opens on "All time". The month cards
+  say which range they total ("Since Nov 24") and stop projecting from a range that
+  starts mid-month; in Credits mode they show the cost beside the credits instead of
+  repeating them.
+- **Wording for Claude Code users.** The header, status pill and GitHub prompts no longer
+  talk about Copilot when only Claude Code has data. Model names read "Claude Sonnet 4.5".
+- **Live usage.** The dashboard, status bar and alerts follow new usage within seconds. They used to
+  wait for the refresh timer (10 minutes by default) even though the events were already stored. A log
+  folder that does not exist yet (a first Claude Code session after Mallard started) is looked for every
+  30 seconds, so the first session appears without a reload. The empty state now describes both Claude Code
+  and Copilot.
+- **A damaged database no longer stops Mallard from starting.** If `events.sqlite` cannot be read
+  (garbage or truncated), it is set aside as `events.sqlite.corrupt-<time>` (the newest one is kept), a
+  fresh database is created, history is rebuilt from your logs, and one message says so. Before, the
+  extension failed to activate and showed nothing.
+- **Themes.** The dashboard now follows VS Code's light/dark theme when you switch it while the
+  dashboard is open (it used to stay on the theme it opened with and render half-switched); the
+  dashboard's own sun/moon toggle is a manual override that stays until you change it back. Secondary
+  text meets 4.5:1 in both schemes, the status pill is no longer red when all is well, and under Windows
+  High Contrast (forced colors) the activity squares keep their outlines and levels and the charts draw
+  in the system colours instead of light grey on white.
+- **Smaller fixes.** A currency with no exchange rate (a typo, or rates not fetched yet) is shown in USD
+  instead of USD figures under another code; the four KPI cards share the full row; hiding every chart
+  shows a message that points to Add chart; body text is 12 px at the smallest.
+- **Commands.** Simulate Restriction and Show Onboarding say what they found, Enable
+  Copilot Usage Tracking explains a missing Copilot Chat instead of printing VS Code's
+  internal error, Show Detected Log Path counts locations, and the rebuild command is
+  now "Clear and Rebuild Ingested Data".
+
+### Changed
+
+- **Charts: fewer, clearer.** The activity heatmap now draws square cells at any panel size
+  with GitHub-style month ticks. Removed: *Flow breakdown* (a Sankey that was nearly always
+  one model to one surface, nothing By model does not say), *Cumulative spend* (the same
+  data as the daily bars and the Projected card), and *By language* (a guess from the active
+  editor, labelled ≈). Reworked: *Usage by weekday* is seven plain bars instead of a radial
+  chart, and *Usage by hour* labels every third hour with a value axis. A saved layout that
+  mentions a removed panel keeps working; the panel just no longer appears.
+- **`mallard.dailyCreditAlert` is off by default (0).** A fixed 50-credit daily limit
+  tripped on a normal Claude Code day; set it to the limit that suits your plan.
+- **Token prices work offline from the first start, with no API key.** A snapshot of
+  per-token prices (`media/token-prices.json`) now ships in the extension as the
+  baseline under the on-disk cache and the daily live fetch from OpenRouter and
+  LiteLLM (both keyless). A weekly CI job (`bun run prices:refresh`) refreshes the
+  snapshot through a pull request, refusing a feed with too few models or a
+  price that moved by more than 10x. See the [pricing reference](./reference/pricing.md).
+- **Friendly alert titles.** Alert notifications now read like sentences instead of
+  `budget.percentOfBudget >= 0.8 (now 0.82)`: "You've used 82% of your monthly
+  budget", "Daily credit alert: 52 credits used today (limit 50)", "Spending fast:
+  about 101 credits/hour (limit 100)". Rules in `mallard.alerts.rules` take an
+  optional `title` (up to 80 characters); without one the title comes from the
+  metric ("Today's credits"), with units (`82%`, `1,250 credits`, money in your
+  currency). The restriction popup, status bar and banner use the same words, still
+  without a changing value.
+- **VS Code 1.101 or newer is required.** Mallard's store is now `node:sqlite`,
+  which ships inside VS Code's own Node runtime from 1.101 on. Older versions
+  cannot load it; see
+  [Mallard needs VS Code 1.101+](./guide/troubleshooting.md#vscode-version).
+- **One small, universal package.** DuckDB's native binding is gone, so there is a
+  single VSIX for every platform (about 1 MB instead of one 35-70 MB package per
+  platform) with no native code to install.
+- **History starts fresh from your logs.** The old `events.duckdb` is not imported
+  (the file format has no counterpart in the new store). Mallard rebuilds history
+  from the logs that are still on disk, so usage whose logs have rotated away, and
+  history that had already been rolled up to daily totals, is not carried over.
+  The old file is left alone for one start, then deleted on the second start.
+- **Costs reprice when prices change.** Events are stored with their tokens and
+  request counts only; credits and cost are computed when you read them, from the
+  current pricing manifest. A manifest update therefore revalues your whole history
+  and the dashboard, status bar, alerts and export all agree.
+- **Several windows share one store.** Every VS Code window reads and writes the
+  same `events.sqlite` (writes from two windows take turns), and ingest resumes
+  from a byte offset per log file instead of a timestamp.
+- **ExperimentalWarning lines in the logs.** VS Code 1.101 to 1.115 run Node 22,
+  where `node:sqlite` still prints `ExperimentalWarning` lines in the extension
+  host log. They are harmless.
+- **Freeform dashboard layout**: the analysis charts now sit on a four-column
+  grid (gridstack) instead of the preset-width, three-height-tier layout. Drag a
+  panel by its header, resize it from an edge or corner, and panels make room for
+  each other. **Edit layout** replaces the separate **Resize** and **Move**
+  buttons. Hidden and empty panels leave the grid instead of leaving gaps, and a
+  window narrower than 700 px shows one column without touching your layout.
+- **Keyboard layout editing**: focus a panel's move handle, press `Space` or
+  `Enter` to lift it, arrow keys to move it, `R` to switch to resizing, `Space`
+  to drop and `Escape` to cancel; every step is announced to screen readers.
+  This replaces `Alt`+arrow reordering, which clashed with VS Code's own
+  `Alt`+`Left`/`Right` navigation.
+- **Layout storage**: the layout is saved as grid rectangles under
+  `mallard.layout.v2` in extension storage. The previous layout is migrated once
+  and left in place, so a downgrade still finds it. The `dashboard.columns`
+  option and the `gridColumn`/`gridRow` fields are no longer used.
+
 ### Added
+
+- **Cross-platform hardening and a platform matrix in CI.** The unit suite now runs on Windows (x64, arm64),
+  macOS (Apple silicon and Intel), Linux arm64 and Alpine/musl, and the VS Code integration suite on Linux,
+  Windows and macOS. Atomic writes and database resets retry when Windows briefly locks a file, a watcher
+  that hits the system limit falls back to the refresh interval with one warning, `~` works in
+  `mallard.copilotOtelPath` and the certificate settings, and **Export Usage Data** refuses non-file
+  destinations. The extension kind is declared as `workspace`. See
+  [Supported platforms](./guide/platforms.md).
 
 - **Event streaming (wire protocol v1)**: metric export is now a true stream.
   Each batch of freshly ingested events — priced, labeled, and deduplicated
@@ -41,16 +162,39 @@
 
 ### Changed
 
-- **Usage history survives restarts**: the local DuckDB store is no longer wiped
+- **Usage history survives restarts**: the local event store is no longer wiped
   on every VS Code shutdown. History persists across restarts and outlives log
   rotation; startup gets faster because ingest resumes from its watermark instead
   of re-parsing everything. **Mallard: Prepare for Uninstall** remains the full
   wipe.
-- **One config store**: the dashboard layout moved from VS Code `globalState`
-  into `config.json`'s `dashboard.panels` block, and the now-redundant "Save to
-  config" button was removed — every layout change saves directly. The
-  `mallard.currency` setting was removed; currency lives in `config.json` and is
-  set from the dashboard.
+- **VS Code settings are the one place to configure Mallard**: `config.json` is
+  gone. Budgets, alert thresholds, branch budgets, display preferences, currency,
+  GitHub billing and the export fan-out targets are now `mallard.*` settings
+  (`mallard.monthlyBudget`, `mallard.includedCredits`, `mallard.dailyCreditAlert`,
+  `mallard.alerts.*`, `mallard.branchBudgets`, `mallard.display.*`,
+  `mallard.currency`, `mallard.export.webhookTargets` / `mqttTargets`,
+  `mallard.githubBilling.mode`). Each setting has an explicit scope: user-level
+  and synced for preferences, machine-only for anything that points at a server or
+  a file. Mallard validates every value itself (ranges, enums, per-entry in
+  lists), from one table that also generates `docs/reference/settings.md`.
+  The dashboard layout stays in the extension's own storage, not in settings.
+- **One-time `config.json` import**: on the first start, an existing `config.json`
+  is imported into the settings above (export targets get a stable `id`, and their
+  stored credentials follow it), the dashboard layout is kept, and the file is
+  renamed to `config.json.migrated` with a single summary message. Custom alert
+  rules are converted into the flat `mallard.alerts.rules` list in a second step
+  (see the next entries).
+- **Export target credentials are keyed by a stable `id`** (new in each
+  `mallard.export.*Targets` entry) instead of the target name, so renaming a
+  target cannot orphan its credentials.
+- **Settings now take effect live**: one configuration event drives every
+  consumer, so changing `mallard.pricingManifestUrl`, the refresh interval, the
+  GitHub billing org or any export setting applies without a reload. Only
+  `mallard.enabledConnectors` and `mallard.dataRetentionDays` still ask for a
+  window reload.
+- **New first-install defaults come from the settings**: the daily credit alert
+  (50) and the velocity alert (100 credits/hour) are the defaults of their
+  settings, as the old first-run `config.json` seeded them.
 - **Billing on its own cadence**: a GitHub auth/billing refresh no longer forces
   a full usage recompute, chart rebuild, or metric export.
 - **Infisical support removed** from the server. It required its own Postgres +
@@ -60,14 +204,95 @@
   copy your credentials into `.env`/`mallard-server-secrets` (static) or OpenBao
   and update the variable.
 
+- **Alert rules are a flat list**: the JSON rules language (`when` trees,
+  `conditions`, `thresholds`, `active`, groups, variables, `{{ }}` message
+  templates and the 32-field context) is replaced by `mallard.alerts.rules`: each
+  rule is `id`, `metric`, `op`, `value`, `cooldown`, `severity` and optionally
+  `notify`, `restrict`, `clearBelow`, over a fixed list of metrics (today, month,
+  budget percentage, forecast, velocity, the last 7 days, the current branch,
+  `model:<id>` and `repo:<name>`). Notification text is a fixed
+  `metric op value (now x)`. The `in` and `matches` operators (and so the wildcard
+  patterns of earlier releases) no longer exist. See the new
+  [alert rules reference](./reference/alert-rules.md).
+- **Old alert rules are converted once**: right after the `config.json` import,
+  every rule a flat rule can express (a single comparison, each `thresholds` level
+  as its own rule, `restrict` with a `reEnableWhen` of the form "below a number" as
+  `clearBelow`) is appended to `mallard.alerts.rules`, without ever duplicating an
+  id. One message says how many converted and how many did not; each skipped rule
+  and its reason is in the **Mallard** output channel and in `config.json.migrated`
+  (combined conditions, groups, variables, `requiresAuth`, `in`/`matches`, future
+  snoozes).
+- **Alert cooldowns persist**: they are kept in extension storage, so reloading
+  the window no longer re-fires every active alert. Each entry lives exactly as
+  long as its own rule's cooldown (not a flat 24 hours), and month-based alerts
+  are keyed by year and month, so the 80 % budget alert cannot collide with the
+  same month of another year. A rule on a metric that resets with the period
+  (`today.*`, `month.*`, `budget.*`, `forecast.*`) fires again on the first
+  snapshot of the new period.
+- **One velocity**: the built-in velocity alert and `velocity.creditsPerHour` in
+  your rules now use the same least-squares rate over the last hour of snapshots
+  (the built-in alert used to look only at the first and last sample, so the two
+  disagreed). A rule fires again only once *more than* its cooldown has passed;
+  the old rules language also allowed exactly the cooldown.
+- **Velocity restrictions work**: a restriction on `velocity.creditsPerHour` never
+  matched, because the restriction engine was not given the recent spend history.
+  It is now, and **Mallard: Simulate Restriction State** reports from the same
+  input. A restriction ends when its rule stops matching, or, with `clearBelow`,
+  once the metric is below that number; the popup and banner name the rule's
+  condition instead of a changing value.
+- **Docs**: the branch-cap alert was documented as a "critical notification". Every
+  Mallard alert is a warning notification; `severity` only picks the rule of an
+  escalation ladder (the budget pair, or `<id>:<n>` levels) that notifies.
+- **Edit alert rules** opens the Settings editor on the alert settings.
+
+### Removed
+
+- **`mallard.copilotLogPath`**: it was read but never used to find Copilot's
+  usage (that comes from its OpenTelemetry export, `mallard.copilotOtelPath`).
+  **Mallard: Show Detected Log Path** now offers to enable Copilot tracking
+  instead of picking a log folder.
+- **`mallard.mqtt.auth`**: declared but never read.
+- **The `config.json` JSON schema**, its `budget.*` duplicate of the top-level
+  budget fields, and the webview's config-patch message: Settings is the editor.
+
 ### Fixed
 
+- **`githubBilling.org` works**: the org used to be split between a setting that
+  was never read and a `config.json` value; `mallard.githubBilling.org` is now
+  the single setting, read for org-level billing (user-level, so a workspace
+  cannot override it), and changing it refreshes the billing data.
+- **Settings out of range no longer slip through**: the settings schema, the
+  config merge and the chart builders each had their own idea of a valid range
+  for the display options; there is now one range per setting.
 - **Sidebar budget gauge**: the month-to-date gauge in the activity-bar panel
   read snapshot fields that don't exist, so it never rendered. It now shows spend
   against your monthly budget as designed.
 - **"Don't show again" actually persists**: one-shot dismissals (the remote-SSH
   warning, onboarding, setup nudges) were erased by the shutdown wipe fixed
   above; they now stick.
+- **A bad `config.json` no longer costs you your settings**: a malformed or partly
+  invalid file used to reset the whole config to defaults, and the next change from
+  the dashboard overwrote your file. Now the last good configuration stays in force,
+  invalid blocks are ignored individually (with a warning in the **Mallard** Output
+  panel), the file is left untouched until you change something, and the unreadable
+  original is first saved as `config.json.bad-<timestamp>`. Writes are atomic, and
+  the editor-save watcher survives replace-by-rename saves.
+- **Restriction popup**: snoozing a restriction no longer re-opens the popup
+  immediately; it appears once per restriction and again when a snooze ends. A rule's
+  `reEnableWhen` now works as hysteresis (the restriction holds until it is true),
+  and the status bar shows the snooze state. Filtered dashboard views no longer feed
+  alerts or restriction rules.
+- **Export reliability**: rotating a webhook key/token/secret or MQTT password now
+  rebuilds the exporter (no window reload). Webhook `401`/`403`/`408`/`429` are
+  retried, other `4xx` and redirects are fatal, and redirects are never followed.
+  MQTT applies the CA file with password auth too, treats unreadable certificate
+  files as a permanent error, and publishes event batches **without** `retain`
+  (a retained delta kept only the latest batch for late subscribers). Per-target
+  queue files can no longer collide, and "Prepare for Uninstall" now also removes
+  per-target credentials and queued batches.
+- Export, server URL and certificate settings are `machine`-scoped (a workspace can
+  no longer set them); the extension declares limited untrusted/virtual-workspace
+  support; the `config.json` schema association now matches the real file location.
 
 
 ## 0.2.0 (2026-06-25)

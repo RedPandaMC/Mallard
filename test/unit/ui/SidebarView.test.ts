@@ -109,10 +109,12 @@ describe('SidebarView — alert-driven gauge', () => {
 
 describe('SidebarView — ready / snapshot / visibility', () => {
   it('posts the current snapshot in response to "ready" when one exists', () => {
-    const snap = { filter: {} } as unknown as UsageSnapshot;
+    const snap = { filter: {}, topModels: [{ key: 'claude-sonnet-4-5-20250929', credits: 1, cost: 1, tokens: 1 }] } as unknown as UsageSnapshot;
     const h = makeHarness({}, { current: snap as never });
     h.send({ type: 'ready' });
-    assert.deepEqual(h.posted, [{ type: 'snapshot', payload: snap }]);
+    // The model list gets a readable label beside its key (the key is still what a click filters by).
+    const labelled = { ...snap, topModels: [{ ...snap.topModels[0], label: 'Claude Sonnet 4.5' }] };
+    assert.deepEqual(h.posted, [{ type: 'snapshot', payload: labelled }]);
   });
 
   it('posts nothing in response to "ready" when there is no snapshot yet', () => {
@@ -147,7 +149,7 @@ describe('SidebarView — ready / snapshot / visibility', () => {
   });
 
   it('relays onDidChangeSnapshot updates to the webview', () => {
-    const snap = { filter: { models: ['a'] } } as unknown as UsageSnapshot;
+    const snap = { filter: { models: ['a'] }, topModels: [] } as unknown as UsageSnapshot;
     const h = makeHarness({}, { current: snap as never });
     h.fireSnapshot(snap);
     // The event is the trigger; the posted payload is the composed

@@ -99,11 +99,14 @@ export async function locateCopilotLogDirs(
  * Assert that `filePath` is inside one of the `allowedRoots`.
  * Returns false if the path escapes via `..` or is on a different drive (Windows).
  */
-export function isPathSafe(filePath: string, allowedRoots: string[]): boolean {
-  const resolved = path.resolve(filePath);
+export function isPathSafe(filePath: string, allowedRoots: string[], p: typeof path = path): boolean {
+  // Windows paths compare case-insensitively ("C:\\Users" and "c:\\users" are one directory), and
+  // Node's `path.win32` does not fold case itself.
+  const fold = p.sep === '\\' ? (s: string): string => s.toLowerCase() : (s: string): string => s;
+  const resolved = fold(p.resolve(filePath));
   return allowedRoots.some((root) => {
-    const resolvedRoot = path.resolve(root);
-    return resolved.startsWith(resolvedRoot + path.sep) || resolved === resolvedRoot;
+    const resolvedRoot = fold(p.resolve(root));
+    return resolved.startsWith(resolvedRoot + p.sep) || resolved === resolvedRoot;
   });
 }
 
@@ -177,15 +180,29 @@ export async function findLogFiles(
 // ── Claude Code log discovery ─────────────────────────────────────────────────
 
 /**
- * Platform-default directories where Claude Code writes its JSONL session logs.
- * Claude Code stores one `.jsonl` file per session under
- * `~/.claude/projects/<hashed-workspace-path>/`.
+ * Directories where Claude Code writes its JSONL session logs. It stores one
+ * `.jsonl` file per session under `<config dir>/projects/<hashed-workspace-path>/`.
+ * `CLAUDE_CONFIG_DIR` (comma-separated for several) replaces the config dir;
+ * otherwise both the classic `~/.claude` and the XDG `~/.config/claude`
+ * (`$XDG_CONFIG_HOME/claude`) locations are candidates.
  */
-export function claudeCodeLogRoots(): string[] {
-  const home = os.homedir();
-  const base = path.join(home, '.claude', 'projects');
-  // Windows: Claude Code follows XDG/home convention even on Windows
-  return [base];
+export function claudeCodeLogRoots(
+  env: NodeJS.ProcessEnv = process.env,
+  home: string = os.homedir(),
+  p: typeof path = path,
+): string[] {
+  const configured = (env['CLAUDE_CONFIG_DIR'] ?? '')
+    .split(',')
+    .map((d) => d.trim())
+    .filter((d) => d.length > 0);
+  const configDirs =
+    configured.length > 0
+      ? configured
+      : [
+          p.join(home, '.claude'),
+          p.join(env['XDG_CONFIG_HOME']?.trim() || p.join(home, '.config'), 'claude'),
+        ];
+  return [...new Set(configDirs.map((d) => p.join(d, 'projects')))];
 }
 
 /** Returns directories that actually exist on disk. */

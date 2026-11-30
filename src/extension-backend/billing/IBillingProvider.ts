@@ -25,6 +25,15 @@ export interface IAuthProvider extends vscode.Disposable {
   needsPat(): Promise<boolean>;
 
   readonly onDidChange: vscode.Event<void>;
+
+  /** Why the last interactive sign-in attempt gave no account (the error VS Code raised), or undefined. */
+  lastSignInError?(): string | undefined;
+}
+
+/** What an interactive sign-in attempt came to; `reason` says why when it did not. */
+export interface SignInResult {
+  signedIn: boolean;
+  reason?: string;
 }
 
 export interface IBillingProvider extends vscode.Disposable {
@@ -44,7 +53,7 @@ export interface IBillingProvider extends vscode.Disposable {
   fetch(scope?: vscode.WorkspaceFolder): ResultAsync<GitHubBillingData, Error>;
 
   /** Trigger an interactive sign-in flow. No-op for providers that don't need auth. */
-  signIn?(): Promise<void>;
+  signIn?(): Promise<SignInResult | void>;
 
   /** See IAuthProvider.needsPat — providers with no PAT concept omit this. */
   needsPat?(): Promise<boolean>;

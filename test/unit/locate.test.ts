@@ -70,7 +70,7 @@ describe('findLogFiles', () => {
       await mkdir(path.dirname(file));
       await touch(file);
       const out = await findLogFiles(root, [root], 5, 50);
-      assert.ok(out.includes(file));
+      assert.ok(out.includes(await canonicalize(file)));
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
@@ -84,8 +84,8 @@ describe('findLogFiles', () => {
       await touch(a);
       await touch(b);
       const out = await findLogFiles(root, [root], 5, 50);
-      assert.ok(out.includes(a));
-      assert.ok(out.includes(b));
+      assert.ok(out.includes(await canonicalize(a)));
+      assert.ok(out.includes(await canonicalize(b)));
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }
@@ -142,7 +142,7 @@ describe('findLogFiles — edge cases', () => {
       await fs.mkdir(badDir);
       await fs.chmod(badDir, 0o000);
       const out = await findLogFiles(root, [root], 5, 50);
-      assert.ok(out.includes(goodFile));
+      assert.ok(out.includes(await canonicalize(goodFile)));
       // Should not throw; locked dir is silently skipped
     } finally {
       // Restore permissions so cleanup works
@@ -153,9 +153,51 @@ describe('findLogFiles — edge cases', () => {
 });
 
 describe('claudeCodeLogRoots', () => {
-  it('returns [~/.claude/projects]', () => {
-    const roots = claudeCodeLogRoots();
-    assert.deepStrictEqual(roots, [path.join(os.homedir(), '.claude', 'projects')]);
+  const HOME = path.join(path.sep, 'home', 'me');
+
+  it('defaults to both ~/.claude/projects and the XDG ~/.config/claude/projects', () => {
+    assert.deepStrictEqual(claudeCodeLogRoots({}, HOME), [
+      path.join(HOME, '.claude', 'projects'),
+      path.join(HOME, '.config', 'claude', 'projects'),
+    ]);
+  });
+
+  it('honours XDG_CONFIG_HOME for the XDG location', () => {
+    const xdg = path.join(path.sep, 'xdg');
+    assert.deepStrictEqual(claudeCodeLogRoots({ XDG_CONFIG_HOME: xdg }, HOME), [
+      path.join(HOME, '.claude', 'projects'),
+      path.join(xdg, 'claude', 'projects'),
+    ]);
+  });
+
+  it('CLAUDE_CONFIG_DIR replaces the defaults; commas list several dirs', () => {
+    const a = path.join(path.sep, 'cfg', 'a');
+    const b = path.join(path.sep, 'cfg', 'b');
+    assert.deepStrictEqual(claudeCodeLogRoots({ CLAUDE_CONFIG_DIR: a }, HOME), [path.join(a, 'projects')]);
+    assert.deepStrictEqual(claudeCodeLogRoots({ CLAUDE_CONFIG_DIR: ` ${a} , ${b} ,` }, HOME), [
+      path.join(a, 'projects'),
+      path.join(b, 'projects'),
+    ]);
+  });
+
+  it('an empty CLAUDE_CONFIG_DIR falls back to the defaults, and duplicates collapse', () => {
+    assert.strictEqual(claudeCodeLogRoots({ CLAUDE_CONFIG_DIR: ' ' }, HOME).length, 2);
+    const a = path.join(path.sep, 'cfg', 'a');
+    assert.deepStrictEqual(claudeCodeLogRoots({ CLAUDE_CONFIG_DIR: `${a},${a}` }, HOME), [path.join(a, 'projects')]);
+  });
+
+  it('locateClaudeCodeLogDirs finds a CLAUDE_CONFIG_DIR projects dir on disk', async () => {
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'mallard-cc-cfg-'));
+    const prev = process.env['CLAUDE_CONFIG_DIR'];
+    try {
+      await mkdir(path.join(tmp, 'projects'));
+      process.env['CLAUDE_CONFIG_DIR'] = tmp;
+      assert.deepStrictEqual(await locateClaudeCodeLogDirs(), [path.join(tmp, 'projects')]);
+    } finally {
+      if (prev === undefined) delete process.env['CLAUDE_CONFIG_DIR'];
+      else process.env['CLAUDE_CONFIG_DIR'] = prev;
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
   });
 });
 
@@ -238,7 +280,7 @@ describe('canonicalize', () => {
       const real = await canonicalize(dir);
       assert.equal(real, await fs.realpath(dir));
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -260,7 +302,7 @@ describe('canonicalize', () => {
       assert.equal(await canonicalize(link), await fs.realpath(dir));
     } finally {
       await fs.rm(link, { force: true });
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });

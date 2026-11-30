@@ -53,4 +53,18 @@ describe('onboarding — runOnboardingIfNeeded / showOnboarding', () => {
     await showOnboarding(context, fakeSetupGate);
     assert.equal(quickPickCalls, 1, 'manual re-invocation always runs the flow');
   });
+
+  it('showOnboarding says so when there is nothing to set up, instead of doing nothing', async () => {
+    ext.getExtension = (() => undefined) as never; // no connector installed -> no step applies
+    const messages: string[] = [];
+    const original = win.showInformationMessage;
+    win.showInformationMessage = (async (m: string) => { messages.push(m); return undefined; }) as never;
+    try {
+      await showOnboarding(fakeContext(), fakeSetupGate);
+    } finally {
+      win.showInformationMessage = original;
+    }
+    assert.equal(messages.length, 1);
+    assert.match(messages[0]!, /nothing to set up/i);
+  });
 });

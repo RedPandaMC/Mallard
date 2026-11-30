@@ -140,6 +140,22 @@ describe('components — mount + update DOM', () => {
     el.remove();
   });
 
+  it('with only Claude Code data the pill names it and GitHub verification is not offered', () => {
+    const claudeOnly = { ...snapshot, allSources: ['claude-code' as const] };
+    const banner = document.createElement('div');
+    const strip = document.createElement('div');
+    document.body.append(banner, strip);
+    mountStatusBanner(banner).update(claudeOnly);
+    assert.match(banner.textContent ?? '', /Tracking from local Claude Code logs/);
+    const billing = mountGitHubBillingStrip(strip);
+    billing.update(claudeOnly);
+    assert.equal(strip.textContent, '', 'no "sign in to GitHub" nag for a Claude-only user');
+    billing.update({ ...snapshot, allSources: ['local' as const] });
+    assert.match(strip.textContent ?? '', /sign in to GitHub/, 'Copilot data brings it back');
+    banner.remove();
+    strip.remove();
+  });
+
   it('EmptyState shows/hides with a reason', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);

@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
 
-      - name: Run Trivy (filesystem / IaC)
+      - name: Run Trivy (filesystem / IaC) and write the SARIF report
         uses: aquasecurity/trivy-action@c07df6fec6fa692e6fd1200d50aaa1fdd66f03c8 # master, pinned — was a floating branch ref
         with:
           scan-type: fs
@@ -69,6 +69,11 @@ jobs:
           output: trivy-iac.sarif
           severity: HIGH,CRITICAL
           ignore-unfixed: true
+          # This step only REPORTS. For `format: sarif` the action builds the report with ALL severities, so
+          # an exit code set here would fail the job on any LOW/MEDIUM finding too; the gate on HIGH and
+          # CRITICAL is the separate step below. Accepted findings go in .trivyignore with an expiry
+          # date and a reason.
+          exit-code: "0"
           # Exclude files that Trivy cannot evaluate correctly:
           #   patch-server-envfrom.yaml / patch-server-env.yaml — kustomize strategic-merge
           #     patches; each only lists env/envFrom, so Trivy sees an incomplete container
@@ -84,6 +89,20 @@ jobs:
         with:
           sarif_file: trivy-iac.sarif
           category: trivy-iac
+
+      - name: Fail on HIGH/CRITICAL findings (table in the log)
+        # The gate: same scan, limited to HIGH and CRITICAL, printed as a table so the job log names what
+        # failed it. Runs after the upload so the Security tab is filled even when this step fails.
+        uses: aquasecurity/trivy-action@c07df6fec6fa692e6fd1200d50aaa1fdd66f03c8 # master, pinned — was a floating branch ref
+        with:
+          scan-type: fs
+          scan-ref: "."
+          scanners: "vuln,misconfig,secret"
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-files: "src/server/k8s/openbao/patch-server-env.yaml,src/server/k8s/secrets.yaml.example,src/server/k8s/openbao/secrets.yaml.example"
 
   # ── Kubernetes manifest scan ────────────────────────────────────────────────
   # Runs on every PR and push; uses NSA + MITRE frameworks. Findings surface in
@@ -124,8 +143,9 @@ jobs:
 
   # ── Container image CVE scan (Trivy) ───────────────────────────────────────
   # Runs after Server CI pushes the image to GHCR, and on the weekly schedule.
-  # Does NOT fail the build — new CVEs in python:3.12-slim should be visible in
-  # the Security tab without blocking unrelated PRs.
+  # Fails (red run) on fixed HIGH/CRITICAL CVEs found since the image was
+  # published — Server CI already gates the push itself with the same scan. It
+  # never runs on pull requests, so a new base-image CVE cannot block unrelated PRs.
   trivy-image:
     name: Trivy image scan
     if: >
@@ -151,6 +171,7 @@ jobs:
           output: trivy-image.sarif
           severity: HIGH,CRITICAL
           ignore-unfixed: true
+          exit-code: "1"
 
       - name: Upload Trivy image SARIF
         uses: github/codeql-action/upload-sarif@99df26d4f13ea111d4ec1a7dddef6063f76b97e9 # v4.37.0

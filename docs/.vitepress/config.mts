@@ -39,6 +39,7 @@ export default withMermaid(defineConfig({
     nav: [
       { text: 'Features',        link: '/guide/features' },
       { text: 'Getting Started', link: '/guide/getting-started' },
+      { text: 'Platforms',       link: '/guide/platforms' },
       { text: 'Configuration',   link: '/guide/configuration' },
       {
         text: 'Self-hosted',
@@ -55,6 +56,7 @@ export default withMermaid(defineConfig({
           { text: 'Commands',         link: '/reference/commands' },
           { text: 'Settings',         link: '/reference/settings' },
           { text: 'Alert Rules',      link: '/reference/alert-rules' },
+          { text: 'Pricing',          link: '/reference/pricing' },
           { text: 'Auth & Identity',  link: '/reference/extension-auth' },
           { text: 'Metrics Schema',   link: '/reference/metrics-schema' },
         ],

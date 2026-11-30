@@ -29,7 +29,8 @@ function stubHttpsGet(routes: Record<string, unknown>): () => void {
     setImmediate(() => {
       if (!matched) {
         const listeners: Record<string, () => void> = {};
-        const res = { statusCode: 404, on(ev: string, fn: () => void) { listeners[ev] = fn; } } as unknown as { statusCode: number; on(ev: string, d?: Buffer): void };
+        // A real IncomingMessage has headers and resume(); the fetcher drains non-200 responses.
+        const res = { statusCode: 404, headers: {}, resume(): void {}, on(ev: string, fn: () => void) { listeners[ev] = fn; } } as unknown as { statusCode: number; on(ev: string, d?: Buffer): void };
         cb(res);
         setImmediate(() => listeners['end']?.());
         return;
@@ -51,7 +52,7 @@ function stubHttpsGet(routes: Record<string, unknown>): () => void {
   return () => { https.get = origGet; };
 }
 
-describe('PricingService — getters and allPrices', () => {
+describe('PricingService — getters', () => {
   it('exposes pricePerCredit and currentManifest from the bundled manifest', async () => {
     const dir = await tmpDir();
     try {
@@ -61,25 +62,7 @@ describe('PricingService — getters and allPrices', () => {
       assert.equal(svc.tokenPrices, undefined); // nothing loaded yet
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('allPrices maps manifest models to {modelId, multiplier}, defaulting missing to 1', async () => {
-    const dir = await tmpDir();
-    try {
-      const svc = new PricingService(dir, {
-        ...BUNDLED,
-        models: { 'gpt-4o': 2, 'weird': 'oops' as unknown as number },
-      });
-      const out = svc.allPrices();
-      assert.deepEqual(out, [
-        { modelId: 'gpt-4o', multiplier: 2 },
-        { modelId: 'weird', multiplier: 1 },
-      ]);
-      svc.dispose();
-    } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -96,7 +79,7 @@ describe('PricingService — load() with cache', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -119,7 +102,7 @@ describe('PricingService — load() with cache', () => {
       assert.ok(svc.tokenPrices, 'cached token prices loaded');
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -131,13 +114,15 @@ describe('PricingService — load() with cache', () => {
       updatedAt: '2020-01-01T00:00:00Z',
     };
     writeFileSync(path.join(dir, 'pricing-manifest.json'), JSON.stringify(stale));
+    const restore = stubHttpsGet({}); // keep load() off the real network
     try {
       const svc = new PricingService(dir, BUNDLED);
       await svc.load();
       assert.equal(svc.pricePerCredit, 0.04); // bundled, not stale
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      restore();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });
@@ -157,15 +142,20 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       // load() kicks off a non-blocking refresh; await it explicitly via the
       // tokenPrices getter after a microtask flush.
       await svc.load();
-      await new Promise((r) => setTimeout(r, 100));
+      // The refresh and the cache write both finish after load() returns: wait for them rather than for a fixed
+      // time, which a slow runner (Windows arm64) overran.
+      const cacheFile = path.join(dir, 'pricing-manifest.json');
+      for (let i = 0; i < 100 && !(svc.pricePerCredit === 0.07 && (await fs.stat(cacheFile).then(() => true, () => false))); i++) {
+        await new Promise((r) => setTimeout(r, 30));
+      }
       assert.equal(svc.pricePerCredit, 0.07); // refreshed
       // Cache file written
-      const cached = JSON.parse(await fs.readFile(path.join(dir, 'pricing-manifest.json'), 'utf8'));
+      const cached = JSON.parse(await fs.readFile(cacheFile, 'utf8'));
       assert.equal(cached.pricePerCredit, 0.07);
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -190,7 +180,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       https.get = origGet;
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -201,7 +191,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
     };
     const restore = stubHttpsGet({ 'openrouter.ai': openRouter });
     try {
-      const svc = new PricingService(dir, BUNDLED, ''); // empty remote URL → skip manifest refresh
+      const svc = new PricingService(dir, BUNDLED);
       await svc.load();
       await new Promise((r) => setTimeout(r, 100));
       assert.ok(svc.tokenPrices, 'token prices populated from OpenRouter');
@@ -211,7 +201,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -230,7 +220,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -246,35 +236,7 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
-    }
-  });
-
-  it('tryRemoteRefresh is a no-op when remoteUrl is empty', async () => {
-    const dir = await tmpDir();
-    const restore = stubHttpsGet({ 'raw.githubusercontent': { ...BUNDLED, pricePerCredit: 0.99 } });
-    try {
-      const svc = new PricingService(dir, BUNDLED, '');
-      await svc.load();
-      await new Promise((r) => setTimeout(r, 100));
-      assert.equal(svc.pricePerCredit, 0.04); // unchanged — empty URL skipped
-      svc.dispose();
-    } finally {
-      restore();
-      await fs.rm(dir, { recursive: true, force: true });
-    }
-  });
-});
-
-describe('PricingService — lifecycle and clearCache', () => {
-  it('startDailyRefresh + dispose clears the timer without throwing', async () => {
-    const dir = await tmpDir();
-    try {
-      const svc = new PricingService(dir, BUNDLED);
-      assert.doesNotThrow(() => svc.startDailyRefresh());
-      assert.doesNotThrow(() => svc.dispose());
-    } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -291,7 +253,7 @@ describe('PricingService — lifecycle and clearCache', () => {
       await svc.clearCache();
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -306,7 +268,7 @@ describe('PricingService — lifecycle and clearCache', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
@@ -325,20 +287,105 @@ describe('PricingService — lifecycle and clearCache', () => {
       svc.dispose();
     } finally {
       restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('a manifest cache write that fails is swallowed: the fetched manifest still applies in memory', async () => {
+    const dir = await tmpDir();
+    // A directory where the cache file belongs makes writeFile() fail (EISDIR), whoever runs the tests.
+    await fs.mkdir(path.join(dir, 'pricing-manifest.json'));
+    const fresh: PricingManifest = {
+      version: 1,
+      pricePerCredit: 0.09,
+      updatedAt: new Date().toISOString(),
+      models: { 'gpt-4o': 3 },
+    };
+    const restore = stubHttpsGet({ 'raw.githubusercontent': fresh });
+    try {
+      const svc = new PricingService(dir, BUNDLED);
+      await svc.load();
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(svc.pricePerCredit, 0.09, 'the refreshed manifest is in force even though it could not be cached');
+      assert.ok((await fs.stat(path.join(dir, 'pricing-manifest.json'))).isDirectory(), 'nothing replaced the blocker');
+      svc.dispose();
+    } finally {
+      restore();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 
   it('loadCached returns null for an invalid manifest shape', async () => {
     const dir = await tmpDir();
     writeFileSync(path.join(dir, 'pricing-manifest.json'), JSON.stringify({ version: 'not-a-number' }));
+    const restore = stubHttpsGet({}); // keep load() off the real network
     try {
       const svc = new PricingService(dir, BUNDLED, '');
       await svc.load();
       assert.equal(svc.pricePerCredit, 0.04); // bundled, cache rejected
       svc.dispose();
     } finally {
-      await fs.rm(dir, { recursive: true, force: true });
+      restore();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+});
+
+describe('PricingService — setRemoteUrl (mallard.pricingManifestUrl applies live)', () => {
+  const fresh = (pricePerCredit: number): PricingManifest => ({
+    version: 1,
+    pricePerCredit,
+    updatedAt: new Date().toISOString(),
+    models: { 'gpt-4o': 3 },
+  });
+
+  it('starts using a newly configured URL straight away, and a blank one means the default location', async () => {
+    const dir = await tmpDir();
+    const restore = stubHttpsGet({ 'custom.example': fresh(0.07), 'other.example': fresh(0.2), 'raw.githubusercontent': fresh(0.09), 'openrouter.ai': { data: [] } });
+    try {
+      const svc = new PricingService(dir, BUNDLED, 'https://custom.example/manifest.json');
+      await svc.load();
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(svc.pricePerCredit, 0.07, 'the URL given at start-up is used');
+
+      svc.setRemoteUrl('https://other.example/manifest.json');
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(svc.pricePerCredit, 0.2, 'a later change replaces the earlier URL, without a reload');
+
+      svc.setRemoteUrl('');
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(svc.pricePerCredit, 0.09, 'blank switches back to the default location (it does not turn the refresh off)');
+      svc.setRemoteUrl('   ');
+      svc.dispose();
+    } finally {
+      restore();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('a blank URL at start-up refreshes from the default location (the setting default is blank)', async () => {
+    for (const blank of ['', '  ']) {
+      const dir = await tmpDir();
+      const hosts: string[] = [];
+      const origGet = https.get;
+      const restore = stubHttpsGet({ 'raw.githubusercontent': fresh(0.09), 'openrouter.ai': { data: [] } });
+      const stubbed = https.get;
+      https.get = ((url: unknown, ...rest: unknown[]) => {
+        hosts.push(String(url));
+        return (stubbed as (...a: unknown[]) => unknown)(url, ...rest);
+      }) as unknown as typeof https.get;
+      try {
+        const svc = new PricingService(dir, BUNDLED, blank);
+        await svc.load();
+        await new Promise((r) => setTimeout(r, 100));
+        assert.equal(svc.pricePerCredit, 0.09, `"${blank}" fetched the default manifest`);
+        assert.ok(hosts.some((h) => h.includes('raw.githubusercontent.com/RelativelyUnknown/mallard/main/media/pricing-manifest.json')), hosts.join('\n'));
+        svc.dispose();
+      } finally {
+        https.get = origGet;
+        restore();
+        await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      }
     }
   });
 });
@@ -382,7 +429,249 @@ describe('PricingService — response size cap', () => {
       svc.dispose();
     } finally {
       stub.restore();
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+});
+
+/** Stub https.get to answer every URL with `body` (raw text) and status 200. */
+function stubHttpsRaw(route: (url: string) => string | null): () => void {
+  const origGet = https.get;
+  https.get = ((url: unknown, _opts: unknown, cb: (res: unknown) => void) => {
+    const fakeReq = { on() { return fakeReq; }, destroy() { return fakeReq; } } as unknown as ReturnType<typeof https.get>;
+    setImmediate(() => {
+      const body = route(String(url));
+      const listeners: Record<string, (d?: Buffer) => void> = {};
+      const res = {
+        statusCode: body === null ? 404 : 200,
+        headers: {},
+        resume(): void {},
+        on(ev: string, fn: (d?: Buffer) => void) { listeners[ev] = fn; return res; },
+      };
+      cb(res);
+      setImmediate(() => {
+        if (body !== null) listeners['data']?.(Buffer.from(body));
+        listeners['end']?.();
+      });
+    });
+    return fakeReq;
+  }) as typeof https.get;
+  return () => { https.get = origGet; };
+}
+
+const OPENROUTER_SONNET = {
+  data: [{ id: 'anthropic/claude-sonnet-4-5', pricing: { prompt: '3e-6', completion: '15e-6' } }],
+};
+
+describe('PricingService — remote manifest hardening', () => {
+  async function remoteLoad(manifestBody: string): Promise<{ svc: PricingService; cleanup(): Promise<void> }> {
+    const dir = await tmpDir();
+    const restore = stubHttpsRaw((u) => (new URL(u).hostname === 'example.com' ? manifestBody : null));
+    const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json');
+    await svc.load();
+    await new Promise((r) => setTimeout(r, 100));
+    return { svc, cleanup: async () => { svc.dispose(); restore(); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); } };
+  }
+  const base = { version: 1, pricePerCredit: 0.07, updatedAt: '2026-06-01T00:00:00Z', models: { 'gpt-4o': 3 } };
+
+  it('accepts a well-formed newer manifest', async () => {
+    const { svc, cleanup } = await remoteLoad(JSON.stringify(base));
+    try { assert.equal(svc.pricePerCredit, 0.07); } finally { await cleanup(); }
+  });
+
+  for (const [name, patch] of Object.entries({
+    'a negative multiplier': { models: { 'gpt-4o': -1 } },
+    'a non-numeric multiplier': { models: { 'gpt-4o': '3' } },
+    'a null multiplier': { models: { 'gpt-4o': null } },
+    'an array of models': { models: [1, 2] },
+    'a zero price per credit': { pricePerCredit: 0 },
+    'an absurd price per credit': { pricePerCredit: 1000 },
+    'a non-finite version': { version: 'x' },
+  })) {
+    it(`rejects ${name} and keeps the bundled manifest`, async () => {
+      const { svc, cleanup } = await remoteLoad(JSON.stringify({ ...base, ...patch }));
+      try { assert.equal(svc.pricePerCredit, 0.04); } finally { await cleanup(); }
+    });
+  }
+
+  it('rejects a non-finite multiplier (JSON 1e999 parses to Infinity)', async () => {
+    const { svc, cleanup } = await remoteLoad(
+      '{"version":1,"pricePerCredit":0.07,"updatedAt":"2026-06-01T00:00:00Z","models":{"gpt-4o":1e999}}',
+    );
+    try { assert.equal(svc.pricePerCredit, 0.04); } finally { await cleanup(); }
+  });
+
+  it('does not let an older remote manifest downgrade the bundled one', async () => {
+    const { svc, cleanup } = await remoteLoad(JSON.stringify({ ...base, updatedAt: '2025-01-01T00:00:00Z' }));
+    try { assert.equal(svc.pricePerCredit, 0.04); } finally { await cleanup(); }
+    const { svc: older, cleanup: c2 } = await remoteLoad(JSON.stringify({ ...base, version: 0 }));
+    try { assert.equal(older.pricePerCredit, 0.04); } finally { await c2(); }
+  });
+
+  it('keeps the manifest content date in the cache and records the fetch time separately', async () => {
+    const dir = await tmpDir();
+    const restore = stubHttpsRaw((u) => (new URL(u).hostname === 'example.com' ? JSON.stringify(base) : null));
+    try {
+      const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json');
+      await svc.load();
+      const cacheFile = path.join(dir, 'pricing-manifest.json');
+      for (let i = 0; i < 100 && !(await fs.stat(cacheFile).then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 30));
+      const cached = JSON.parse(await fs.readFile(cacheFile, 'utf8'));
+      assert.equal(cached.updatedAt, '2026-06-01T00:00:00Z');
+      assert.ok(Date.now() - Date.parse(cached.fetchedAt) < 10_000);
+      svc.dispose();
+    } finally {
+      restore();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('prefers the bundled manifest over a fresh cache that is older than it', async () => {
+    const dir = await tmpDir();
+    // Fetched moments ago, but the content predates what this build ships.
+    writeFileSync(
+      path.join(dir, 'pricing-manifest.json'),
+      JSON.stringify({ ...base, pricePerCredit: 0.99, updatedAt: '2025-06-01T00:00:00Z', fetchedAt: new Date().toISOString() }),
+    );
+    const restore = stubHttpsRaw(() => null);
+    try {
+      const svc = new PricingService(dir, BUNDLED, '');
+      await svc.load();
+      assert.equal(svc.pricePerCredit, 0.04);
+      svc.dispose();
+    } finally {
+      restore();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('uses a cached manifest that is newer than the bundled one', async () => {
+    const dir = await tmpDir();
+    writeFileSync(
+      path.join(dir, 'pricing-manifest.json'),
+      JSON.stringify({ ...base, pricePerCredit: 0.06, version: 2, fetchedAt: new Date().toISOString() }),
+    );
+    const restore = stubHttpsRaw(() => null);
+    try {
+      const svc = new PricingService(dir, BUNDLED, '');
+      await svc.load();
+      assert.equal(svc.pricePerCredit, 0.06);
+      svc.dispose();
+    } finally {
+      restore();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+});
+
+describe('PricingService — token prices at cold start', () => {
+  it('load() does not block on the first token-price fetch: it returns at once, and the prices arrive and announce themselves', async () => {
+    const dir = await tmpDir();
+    const restore = stubHttpsRaw((u) => (u.includes('openrouter.ai') ? JSON.stringify(OPENROUTER_SONNET) : null));
+    try {
+      const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json');
+      const announced: string[] = [];
+      svc.onDidChange((v) => announced.push(v));
+      const before = svc.version;
+      await svc.load();
+      await new Promise((r) => setTimeout(r, 100));
+      assert.deepEqual(svc.tokenPrices!['claude-sonnet-4-5'], { input: 3e-6, output: 15e-6 });
+      assert.deepEqual(announced, [svc.version], 'rows are priced when read, so the late feed reprices history through one change event');
+      assert.notEqual(svc.version, before);
+      svc.dispose();
+    } finally {
+      restore();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('does not wait for a feed that never answers', async () => {
+    const dir = await tmpDir();
+    const origGet = https.get;
+    https.get = (() => ({ on() { return this; }, destroy() { return this; } })) as unknown as typeof https.get;
+    try {
+      const svc = new PricingService(dir, BUNDLED);
+      const t0 = Date.now();
+      await svc.load();
+      assert.ok(Date.now() - t0 < 1_000, 'load() resolves without the feed');
+      assert.equal(svc.tokenPrices, undefined);
+      svc.dispose();
+    } finally {
+      https.get = origGet;
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('keeps a stale (<= 30 day) cache when the refresh fails offline', async () => {
+    const dir = await tmpDir();
+    writeFileSync(
+      path.join(dir, 'token-prices.json'),
+      JSON.stringify({
+        fetchedAt: new Date(Date.now() - 3 * 24 * 3600_000).toISOString(),
+        prices: { 'claude-sonnet-4-5': { input: 3e-6, output: 15e-6 } },
+      }),
+    );
+    const restore = stubHttpsRaw(() => null);
+    try {
+      const svc = new PricingService(dir, BUNDLED, '');
+      await svc.load();
+      assert.deepEqual(svc.tokenPrices?.['claude-sonnet-4-5'], { input: 3e-6, output: 15e-6 });
+      svc.dispose();
+    } finally {
+      restore();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('replaces a stale cache with fresh prices when the network is up', async () => {
+    const dir = await tmpDir();
+    writeFileSync(
+      path.join(dir, 'token-prices.json'),
+      JSON.stringify({
+        fetchedAt: new Date(Date.now() - 3 * 24 * 3600_000).toISOString(),
+        prices: { 'claude-sonnet-4-5': { input: 9e-6, output: 9e-6 } },
+      }),
+    );
+    const restore = stubHttpsRaw((u) => (u.includes('openrouter.ai') ? JSON.stringify(OPENROUTER_SONNET) : null));
+    try {
+      const svc = new PricingService(dir, BUNDLED, '');
+      await svc.load();
+      assert.equal(svc.tokenPrices?.['claude-sonnet-4-5']?.input, 9e-6, 'the stale cache serves until the refresh lands');
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(svc.tokenPrices?.['claude-sonnet-4-5']?.input, 3e-6);
+      svc.dispose();
+    } finally {
+      restore();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('discards a cache older than 30 days and malformed cached entries', async () => {
+    const dir = await tmpDir();
+    writeFileSync(
+      path.join(dir, 'token-prices.json'),
+      JSON.stringify({ fetchedAt: new Date(Date.now() - 40 * 24 * 3600_000).toISOString(), prices: { a: { input: 1, output: 1 } } }),
+    );
+    const restore = stubHttpsRaw(() => null);
+    try {
+      const svc = new PricingService(dir, BUNDLED, '');
+      await svc.load();
+      assert.equal(svc.tokenPrices, undefined);
+      svc.dispose();
+      writeFileSync(
+        path.join(dir, 'token-prices.json'),
+        JSON.stringify({
+          fetchedAt: new Date().toISOString(),
+          prices: { good: { input: 1e-6, output: 2e-6 }, bad: { input: -1, output: 1 }, worse: 'x', nan: { input: null, output: 1 } },
+        }),
+      );
+      const svc2 = new PricingService(dir, BUNDLED, '');
+      await svc2.load();
+      assert.deepEqual(Object.keys(svc2.tokenPrices ?? {}), ['good']);
+      svc2.dispose();
+    } finally {
+      restore();
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
 });

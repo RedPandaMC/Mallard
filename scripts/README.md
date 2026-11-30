@@ -1,5 +1,21 @@
 # scripts
 
+## gen-settings-docs.ts
+
+Regenerates the settings tables in `docs/reference/settings.md` from the one
+settings table, `src/extension-backend/config/settings.ts` (the text between the
+`<!-- BEGIN settings:… -->` / `<!-- END settings:… -->` markers; the prose around
+them is hand-written):
+
+```bash
+bun run docs:settings          # rewrite the generated blocks
+bun run docs:settings:check    # exit 1 if the file is out of date (also run by the unit tests)
+```
+
+After adding or changing a setting, update the matching property in
+`package.json` too (`test/unit/app/settingsManifest.test.ts` says exactly what
+differs), then run `bun run docs:settings`.
+
 ## render-assets.mjs
 
 Regenerates every committed Mallard brand raster from the canonical duck SVG
@@ -33,3 +49,23 @@ curl -sSL -o scripts/.fontcache/IBMPlexMono-Regular.ttf \
 A static heavy Archivo (`Archivo-Heavy.ttf`, wght 800) is instanced from the
 variable TTF for resvg text rendering. The web `.woff2` files under
 `docs/public/fonts/` are the same faces (OFL), converted with `fonttools`.
+
+## refresh-prices.mjs
+
+Rebuilds `media/token-prices.json`, the per-token price snapshot bundled in the
+extension, from the keyless public sources the extension itself reads
+(OpenRouter's models API, then LiteLLM's price sheet). It reuses the extension's
+parsers and bounded fetcher (`src/extension-backend/pricing/`), so it runs
+through `tsx`:
+
+```bash
+bun run prices:refresh                 # write media/token-prices.json when a price changed
+bun run prices:refresh -- --dry-run    # fetch and check only
+bun run prices:refresh -- --force      # allow a price to move by more than 10x
+```
+
+It refuses (exit 1, file untouched) when fewer than `--min-models` (20) models
+parse, a price is not finite and positive, or a price moved more than 10x against
+the committed snapshot. The weekly `pricing-refresh.yml` workflow runs it and opens
+a pull request on `chore/refresh-token-prices`; see the
+[pricing reference](../docs/reference/pricing.md).
