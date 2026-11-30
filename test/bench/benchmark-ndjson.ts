@@ -25,7 +25,7 @@ import { needlePrefilter, runTail, type TailState } from '../../src/extension-ba
 
 const NEEDLE = '"usage"';
 
-// The spike's numbers (spikes/s2/RESULTS.md section 3, 524 MB file, same design).
+// Reference numbers measured on the prototype this tailer was built from (524 MB file, same design).
 const SPIKE = { mbPerSec: 1213, fullMs524: 412, readlineMbPerSec: 175, slice: 1.6, resume: 3.9, rss: 51 };
 
 function arg(name: string, fallback: string): string {
@@ -33,7 +33,7 @@ function arg(name: string, fallback: string): string {
   return i >= 0 ? (process.argv[i + 1] ?? fallback) : fallback;
 }
 
-// ── Generator (port of spikes/s2/ndjson/gen.mjs) ────────────────────────────────────────────────
+// ── Generator ────────────────────────────────────────────────
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;

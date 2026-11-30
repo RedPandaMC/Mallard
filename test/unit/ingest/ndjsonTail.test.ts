@@ -33,7 +33,7 @@ import {
 } from './ndjsonTailHelpers';
 
 /**
- * The spike's selftest (spikes/s2/ndjson/selftest.mjs, 265 scenarios) ported onto the real module,
+ * The 265 scenarios of the prototype's selftest ported onto the real module,
  * plus everything the production contract adds: state, rewrite detection, faults, pacing.
  */
 
@@ -988,8 +988,8 @@ describe('ndjsonTail: golden fixtures, pass 1 then pass 2 via saved state', () =
   });
 });
 
-describe('ndjsonTail: parity with the spike selftest', () => {
-  it('ran at least the 265 scenarios of spikes/s2/ndjson/selftest.mjs', function () {
+describe('ndjsonTail: parity with the prototype selftest', () => {
+  it('ran at least the 265 scenarios of the prototype selftest', function () {
     if (scenarios === 0) this.skip(); // the file was filtered with --grep
     assert.ok(scenarios >= 265, `only ${scenarios} scenarios`);
   });
