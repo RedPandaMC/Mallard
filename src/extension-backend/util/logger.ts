@@ -30,6 +30,9 @@ function formatArg(arg: unknown): string {
  */
 const oneLine = (s: string): string => s.replace(/\r?\n/g, '\\n').replace(/\r/g, '\\n');
 
+/** Strings among the extra arguments get the same treatment; other values stay as they are so the dev console can still inspect them. */
+const sanitizeArgs = (args: unknown[]): unknown[] => args.map((a) => (typeof a === 'string' ? oneLine(a) : a));
+
 export class ConsoleLogger implements Logger {
   private sink: LogSink | undefined;
 
@@ -56,18 +59,18 @@ export class ConsoleLogger implements Logger {
   }
 
   debug(tag: string, msg: string, ...args: unknown[]): void {
-    console.debug(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...args);
+    console.debug(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...sanitizeArgs(args));
   }
   info(tag: string, msg: string, ...args: unknown[]): void {
-    console.log(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...args);
+    console.log(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...sanitizeArgs(args));
     this.mirror('info', tag, msg, args);
   }
   warn(tag: string, msg: string, ...args: unknown[]): void {
-    console.warn(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...args);
+    console.warn(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...sanitizeArgs(args));
     this.mirror('warn', tag, msg, args);
   }
   error(tag: string, msg: string, ...args: unknown[]): void {
-    console.error(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...args);
+    console.error(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...sanitizeArgs(args));
     this.mirror('error', tag, msg, args);
   }
 }

@@ -17,4 +17,21 @@ describe('ConsoleLogger: one entry, one line', () => {
     assert.doesNotMatch(lines[0]!, /[\r\n]/);
     assert.match(lines[0]!, /file said:\\n2026-01-01T00:00:00.000Z \[error\] \[forged\] pwned a\\nb$/);
   });
+
+  it('the console copy is one line per string too, and leaves other values alone', () => {
+    const calls: unknown[][] = [];
+    const log = console.warn;
+    console.warn = (...a: unknown[]) => void calls.push(a);
+    const err = new Error('boom');
+    const obj = { a: 1 };
+    try {
+      new ConsoleLogger().warn('t\nag', 'm\r\nsg', 'x\ny', 7, err, obj);
+    } finally {
+      console.warn = log;
+    }
+    assert.deepEqual(calls[0]!.slice(0, 3), ['[mallard:t\\nag]', 'm\\nsg', 'x\\ny']);
+    assert.equal(calls[0]![3], 7);
+    assert.equal(calls[0]![4], err);
+    assert.equal(calls[0]![5], obj);
+  });
 });
