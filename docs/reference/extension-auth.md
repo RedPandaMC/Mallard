@@ -229,12 +229,13 @@ from(bucket: "metrics")
   |> sum()
 ```
 
-## Per-team Grafana dashboards
+## Per-team Grafana panels
 
-The pre-built Grafana dashboards include a `source` variable that drives all panels.
-Select a source from the dropdown to filter the entire dashboard to one identity. To add
-a new source, add a new labelled credential. Grafana queries InfluxDB for the distinct
-list of `source` values dynamically, so no dashboard edit is needed.
+The pre-built **Mallard Overview** dashboard has two panels grouped by the `source` tag,
+**Credits by Credential Label (7d)** and **Credits by Label × Repo (7d)**. A new labelled
+credential appears in them as soon as it sends data, with no dashboard edit. The dashboard
+has no `source` filter variable; to filter every panel to one identity, add a Grafana variable
+that lists the distinct `source` values and use it in the panel queries.
 
 ## Auth precedence on the server (HTTP)
 

@@ -37,11 +37,11 @@ If you point Copilot's OTel exporter at a file and sync it to the remote (e.g. v
 
 ## No Copilot usage after install {#no-logs-found}
 
-**Claude Code** is discovered automatically — if it shows nothing, use it once, click **Refresh**, and run **Mallard: Show Detected Log Path** to confirm discovery.
+**Claude Code** is discovered automatically — if it shows nothing, use it once, run **Mallard: Refresh Now**, and run **Mallard: Show Detected Log Path** to confirm discovery.
 
 **GitHub Copilot writes no local usage until you enable its OpenTelemetry exporter:**
 
-1. **Enable it.** Run **Mallard: Enable Copilot Usage Tracking** (or accept the prompt / click **Enable Copilot tracking** in the empty state). Mallard sets `github.copilot.chat.otel.exporterType` to `file` and points `otel.outfile` at a file it ingests. Reload the window if prompted, use Copilot once, then click **Refresh**.
+1. **Enable it.** Run **Mallard: Enable Copilot Usage Tracking** (or accept the prompt / click **Enable Copilot tracking** in the empty state). Mallard sets `github.copilot.chat.otel.exporterType` to `file` and points `otel.outfile` at a file it ingests. Reload the window if prompted, use Copilot once, then run **Mallard: Refresh Now**.
 2. **No Copilot token?** If you use a BYOK model with no active Copilot subscription, Copilot makes no billable calls and emits no usage. Sign in to GitHub for authoritative billing instead — **Mallard: Sign In to GitHub**.
 3. **Custom path.** If you configured the exporter yourself (or want a SQLite span DB), point `mallard.copilotOtelPath` at the JSONL file or `.sqlite`/`.db` database.
 

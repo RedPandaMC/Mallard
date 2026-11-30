@@ -13,7 +13,7 @@ const features = [
 const stack = [
   ['FastAPI', 'single stateless process, webhook + MQTT ingest'],
   ['InfluxDB v2', 'time-series storage, line protocol write'],
-  ['Grafana', '4 pre-built dashboards: overview, model, team, velocity'],
+  ['Grafana', 'a pre-built Mallard Overview dashboard: spend, repos, branches, languages, ingest health'],
   ['Caddy / cert-manager', 'automatic HTTPS: Caddy for Docker Compose, cert-manager for Kubernetes'],
   ['OpenBao (optional)', 'live credential rotation without container restarts'],
 ];
@@ -34,7 +34,7 @@ const stack = [
           <a class="ml-btn ml-btn-ghost" href="https://github.com/RelativelyUnknown/Mallard">View on GitHub</a>
         </div>
         <div class="ml-install">
-          <span class="ml-install-cmd"><span class="ml-red">$</span> code --install-extension mallard</span>
+          <span class="ml-install-cmd"><span class="ml-red">$</span> code --install-extension RelativelyUnknown.mallard</span>
           <span class="ml-install-copy">copy</span>
         </div>
       </div>
@@ -69,7 +69,7 @@ const stack = [
       <div class="ml-server-head"><span>Self-hosted server</span><span class="ml-num">Optional</span></div>
       <div class="ml-server-body">
         <div class="ml-server-l">
-          <p class="ml-server-desc">Run <code>docker compose up</code> on a $5 VPS to get going in minutes, or deploy the same stack to Kubernetes when you need to scale out. Every team member's spend, model mix, and velocity in a shared Grafana dashboard, filtered by the <code>source</code> tag that labels each credential.</p>
+          <p class="ml-server-desc">Run <code>docker compose up</code> on a $5 VPS to get going in minutes, or deploy the same stack to Kubernetes when you need to scale out. Spend per machine, repo, branch and language, credits per hour, and the credential label (the <code>source</code> tag) behind each client, in one shared Grafana dashboard.</p>
           <div class="ml-server-transports">
             <span class="ml-pill">Docker Compose</span>
             <span class="ml-pill">Kubernetes</span>
