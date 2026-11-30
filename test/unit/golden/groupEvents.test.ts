@@ -155,16 +155,16 @@ describe('test/golden/groupEvents — golden conversion and rollup twin', () => 
 
   const NOW = T('2026-11-02T09:30:00Z');
 
-  it('rolls events older than the local midnight `retentionDays` ago, per day/model/surface/source/repo', () => {
+  it('rolls events older than the local midnight `retentionDays` ago, per 15-minute bucket/model/surface/source/repo', () => {
     const rolled = withTzSync('America/Los_Angeles', () => {
       const cutoff = T('2026-10-03T07:00:00Z'); // local midnight 30 days before Nov 2
       return rollUpEvents(
         [
           ev({ id: 'raw', ts: cutoff }), // exactly at the cutoff: stays raw
           ev({ id: 'a', ts: cutoff - 1, repo: 'alpha', branch: 'main', language: 'ts', attribution: 'authoritative', promptTokens: 10, completionTokens: null, cacheReadTokens: 5 }),
-          ev({ id: 'b', ts: cutoff - 3_600_000, repo: 'alpha', attribution: 'heuristic', promptTokens: 1, completionTokens: 2, thinkingTokens: 4, requests: 2 }),
+          ev({ id: 'b', ts: cutoff - 60_000, repo: 'alpha', attribution: 'heuristic', promptTokens: 1, completionTokens: 2, thinkingTokens: 4, requests: 2 }), // the same 15 minutes as a
           ev({ id: 'c', ts: cutoff - 1, repo: 'alpha', surface: 'agent' }), // another surface: its own row
-          ev({ id: 'd', ts: cutoff - 25 * 3_600_000, repo: 'alpha' }), // the day before
+          ev({ id: 'd', ts: cutoff - 25 * 3_600_000, repo: 'alpha' }), // the day before: its own bucket
           ev({ id: 'e', ts: cutoff - 1, repo: null, promptTokens: null, completionTokens: null }),
         ],
         NOW,
@@ -173,15 +173,16 @@ describe('test/golden/groupEvents — golden conversion and rollup twin', () => 
     });
     assert.equal(rolled.cutoff, T('2026-10-03T07:00:00Z'));
     assert.deepEqual(rolled.rows.map((r) => r.id).slice(0, 1), ['raw']);
+    const roll = (iso: string, rest: string): string => `roll:${T(iso)}:${rest}`;
     assert.deepEqual(rolled.rolled.map((r) => r.id), [
-      'roll:2026-10-01:gpt-4o:alpha:chat:local',
-      'roll:2026-10-02:gpt-4o:alpha:agent:local',
-      'roll:2026-10-02:gpt-4o:alpha:chat:local',
-      'roll:2026-10-02:gpt-4o:unattributed:chat:local',
+      roll('2026-10-02T06:00:00Z', 'gpt-4o:alpha:chat:local'),
+      roll('2026-10-03T06:45:00Z', 'gpt-4o:alpha:agent:local'),
+      roll('2026-10-03T06:45:00Z', 'gpt-4o:alpha:chat:local'),
+      roll('2026-10-03T06:45:00Z', 'gpt-4o:unattributed:chat:local'),
     ]);
-    const chat = rolled.rolled.find((r) => r.id === 'roll:2026-10-02:gpt-4o:alpha:chat:local')!;
+    const chat = rolled.rolled.find((r) => r.id === roll('2026-10-03T06:45:00Z', 'gpt-4o:alpha:chat:local'))!;
     assert.deepEqual(chat, {
-      id: chat.id, ts: T('2026-10-02T07:00:00Z'), modelId: 'gpt-4o', surface: 'chat', source: 'local', repo: 'alpha',
+      id: chat.id, ts: T('2026-10-03T06:45:00Z'), modelId: 'gpt-4o', surface: 'chat', source: 'local', repo: 'alpha',
       branch: null, attribution: 'heuristic', language: null, requests: 3,
       promptTokens: 11, completionTokens: 2, cacheReadTokens: 5, cacheCreationTokens: 0, thinkingTokens: 4,
     });
@@ -189,7 +190,7 @@ describe('test/golden/groupEvents — golden conversion and rollup twin', () => 
     // SUM() of only NULLs stays NULL; authoritative alone stays authoritative; no attribution stays none.
     const none = rolled.rolled.find((r) => r.id.includes('unattributed'))!;
     assert.deepEqual([none.promptTokens, none.completionTokens, none.repo, none.attribution], [null, null, null, null]);
-    const solo = rolled.rolled.find((r) => r.id === 'roll:2026-10-02:gpt-4o:alpha:agent:local')!;
+    const solo = rolled.rolled.find((r) => r.id === roll('2026-10-03T06:45:00Z', 'gpt-4o:alpha:agent:local'))!;
     assert.equal(solo.attribution, null);
     const authoritative = withTzSync('UTC', () => rollUpEvents([ev({ ts: T('2026-01-01T00:00:00Z'), attribution: 'authoritative' })], NOW, 30));
     assert.equal(authoritative.rolled[0]!.attribution, 'authoritative');
@@ -223,16 +224,16 @@ describe('domain/groupEvents — the pieces the stores share', () => {
 
   it('rollId and isRolledId', () => {
     const id = withTzSync('UTC', () => rollId(ev({ ts: T('2026-03-15T23:59:59Z'), modelId: 'm', repo: null, surface: 'agent', source: 'claude-code' })));
-    assert.equal(id, 'roll:2026-03-15:m:unattributed:agent:claude-code');
+    assert.equal(id, `roll:${T('2026-03-15T23:45:00Z')}:m:unattributed:agent:claude-code`, 'the 15-minute UTC bucket, whatever the zone');
     assert.deepEqual([id, 'claude-code:1', 'roll', ''].map(isRolledId), [true, false, false, false]);
   });
 
-  it('toRolledRow keeps the dimensions, drops branch and language, sits at local midnight; "unattributed" is no repo', () => {
+  it('toRolledRow keeps the dimensions, drops branch and language, sits at its 15-minute bucket; "unattributed" is no repo', () => {
     withTzSync('Pacific/Auckland', () => {
       const e = ev({ ts: T('2026-03-15T10:07:00Z'), repo: 'unattributed', branch: 'b', language: 'ts', attribution: 'heuristic', requests: 2, promptTokens: 5 });
       const row = toRolledRow(e, 'roll:x');
       assert.deepEqual(row, {
-        id: 'roll:x', ts: T('2026-03-14T11:00:00Z'), modelId: 'gpt-4o', surface: 'chat', source: 'local', repo: null, branch: null, attribution: 'heuristic',
+        id: 'roll:x', ts: T('2026-03-15T10:00:00Z'), modelId: 'gpt-4o', surface: 'chat', source: 'local', repo: null, branch: null, attribution: 'heuristic',
         language: null, requests: 2, promptTokens: 5, completionTokens: null, cacheReadTokens: 0, cacheCreationTokens: 0, thinkingTokens: 0,
       });
       assert.equal(toRolledRow(ev({ repo: 'alpha' }), 'roll:y').repo, 'alpha');
@@ -252,14 +253,15 @@ describe('domain/groupEvents — the pieces the stores share', () => {
         ev({ id: 'b', ts: T('2026-03-16T01:00:00Z'), modelId: 'b' }),
         ev({ id: 'a1', ts: T('2026-03-15T01:00:00Z'), modelId: 'z' }),
         ev({ id: 'a2', ts: T('2026-03-15T02:00:00Z'), modelId: 'a' }),
-        ev({ id: 'a3', ts: T('2026-03-15T03:00:00Z'), modelId: 'z' }),
+        ev({ id: 'a3', ts: T('2026-03-15T01:10:00Z'), modelId: 'z' }), // the same 15 minutes as a1
       ]);
+      const z = `roll:${T('2026-03-15T01:00:00Z')}:z:unattributed:chat:local`;
       assert.deepEqual(rolled.map((r) => [r.id, r.requests]), [
-        ['roll:2026-03-15:a:unattributed:chat:local', 1],
-        ['roll:2026-03-15:z:unattributed:chat:local', 2],
-        ['roll:2026-03-16:b:unattributed:chat:local', 1],
+        [z, 2],
+        [`roll:${T('2026-03-15T02:00:00Z')}:a:unattributed:chat:local`, 1],
+        [`roll:${T('2026-03-16T01:00:00Z')}:b:unattributed:chat:local`, 1],
       ]);
-      assert.deepEqual(members.get('roll:2026-03-15:z:unattributed:chat:local')!.map((e) => e.id), ['a1', 'a3']);
+      assert.deepEqual(members.get(z)!.map((e) => e.id), ['a1', 'a3']);
     });
   });
 

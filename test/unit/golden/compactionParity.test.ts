@@ -13,7 +13,7 @@ import { GOLDEN_TZS, withTzSync } from '../../golden/support/time';
 /**
  * Parity of the post-compaction goldens (`compaction.<zone>.json`): the rolled
  * rows and the snapshots read after today's rollup. The rollup is simulated
- * by `rollUpEvents` (the planned store behaviour: one row per local day,
+ * by `rollUpEvents` (the store's behaviour: one row per 15-minute UTC bucket,
  * model, surface, source and repo label, summed `requests` and tokens), and
  * the rolled rows are priced at read time. Differences are exactly the
  * compaction entries of INTENDED_DIFFERENCES.md:
@@ -22,8 +22,8 @@ import { GOLDEN_TZS, withTzSync } from '../../golden/support/time';
  *      of per-event costs (equal up to float rounding, compared at 1e-9);
  *  D4  Copilot credit-priced rolled split: bounded by the spread of the
  *      members' token ratios (zero for every rolled row of the fixtures);
- *  D5  rolled rows sit at local midnight, so the hour-0 quirk and the dropped
- *      branch/language are reproduced and compared as recorded;
+ *  D5  (retired) rolled rows used to sit at local midnight and pile up at hour 0; they now sit at their
+ *      bucket and keep their hour. Branch and language are still dropped;
  *  D6  counts are sums of `requests` again: compared against the number of
  *      events, not the recorded row count.
  */
@@ -90,7 +90,7 @@ for (const tz of GOLDEN_TZS) {
     const at = Date.parse(golden.at);
     const rollup = withTzSync(tz, () => rollUpEvents(raw, at, golden.retentionDays));
 
-    it('rolls the same days up into the same rows (D5: local-midnight rows, no branch or language)', () => {
+    it('rolls the same events up into the same rows (15-minute bucket rows, no branch or language)', () => {
       assert.equal(rollup.rows.length, golden.rowCount);
       assert.equal(rollup.rolled.length, golden.rolled.length);
       assert.equal(rollup.rows.length - rollup.rolled.length, golden.rawRowCount);
@@ -124,7 +124,7 @@ for (const tz of GOLDEN_TZS) {
         }
         if (rollup.members.get(row.id)!.length > 1) merged++;
       }
-      assert.ok(merged >= 10, `${merged} merged rows exercised`);
+      assert.ok(merged >= 3, `${merged} merged rows exercised`); // a row is a 15-minute bucket now, so fewer events share one
     });
 
     it('D4: every merged Copilot row of the fixtures has a feed price, so its split is the exact token split', () => {
@@ -143,7 +143,7 @@ for (const tz of GOLDEN_TZS) {
         const actual = withTzSync(tz, () => buildSnapshotSource(groupsFor(rollup.rows, filter), at, FROZEN));
 
         // Everything, counts included (D6 is applied: the recording counts requests now): credits, cost,
-        // tokens, categories, hourly (D5 quirk included), weekday, dims, ranked lists.
+        // tokens, categories, hourly, weekday, dims, ranked lists.
         const diffs = diffClose(actual, rec.data, '$', () => false);
         assert.deepEqual(diffs, [], `${rec.label}\n${diffs.join('\n')}`);
 
@@ -163,13 +163,15 @@ for (const tz of GOLDEN_TZS) {
       });
     }
 
-    it('D5: the rolled days still land in hour 0 and the recorded hour-0 total is reproduced', () => {
-      const none = golden.snapshots.find((s) => s.label === 'none')!;
+    it('D5 (retired): rolled rows keep their hour, so the hourly view equals the one of the uncompacted events', () => {
       const actual = withTzSync(tz, () => buildSnapshotSource(groupsFor(rollup.rows, {}), at, FROZEN));
-      const hour0 = actual.hourly.find((h) => h.hourLocal === 0)!;
-      assert.ok(closeTo(hour0.credits, none.data.hourly.find((h) => h.hourLocal === 0)!.credits));
       const rawOnly = withTzSync(tz, () => buildSnapshotSource(groupsFor(raw, {}), at, FROZEN));
-      assert.ok(hour0.credits > (rawOnly.hourly.find((h) => h.hourLocal === 0)?.credits ?? 0), 'rolled credits pile up at hour 0');
+      assert.deepEqual(actual.hourly.map((h) => h.hourLocal), rawOnly.hourly.map((h) => h.hourLocal));
+      for (const [i, h] of actual.hourly.entries()) {
+        assert.ok(closeTo(h.credits, rawOnly.hourly[i]!.credits), `hour ${h.hourLocal}: ${h.credits} vs ${rawOnly.hourly[i]!.credits}`);
+      }
+      const spread = actual.hourly.filter((h) => h.credits > 0).length;
+      assert.ok(spread > 3, `usage is spread over ${spread} hours, not piled at hour 0`);
     });
   });
 }

@@ -3,6 +3,7 @@
  * and the in-memory fallback so they cannot drift apart.
  */
 import type { RawEvent } from '../domain/contracts';
+import { oneHourPart } from '../domain/groupEvents';
 import { isSafeSqlInt } from './sqlite/Db';
 
 const isText = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
@@ -23,6 +24,7 @@ export function invalidReason(e: RawEvent): string | null {
   if (!isCount(e.requests)) return 'requests';
   if (!isNullableCount(e.promptTokens) || !isNullableCount(e.completionTokens)) return 'prompt/completion tokens';
   if (!isCount(e.cacheReadTokens) || !isCount(e.cacheCreationTokens) || !isCount(e.thinkingTokens)) return 'cache/thinking tokens';
+  if (e.cacheCreation1hTokens !== undefined && !isCount(e.cacheCreation1hTokens)) return 'cache lifetime tokens';
   return null;
 }
 
@@ -47,6 +49,7 @@ export function mergeClaudeDuplicate(a: RawEvent, b: RawEvent): RawEvent {
     completionTokens: raised(a.completionTokens, b.completionTokens),
     cacheReadTokens: Math.max(a.cacheReadTokens, b.cacheReadTokens),
     cacheCreationTokens: Math.max(a.cacheCreationTokens, b.cacheCreationTokens),
+    ...oneHourPart(Math.max(a.cacheCreation1hTokens ?? 0, b.cacheCreation1hTokens ?? 0)),
     thinkingTokens: Math.max(a.thinkingTokens, b.thinkingTokens),
   };
 }

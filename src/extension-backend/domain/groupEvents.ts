@@ -102,6 +102,7 @@ export function groupEvents(events: readonly RawEvent[]): AggregateGroup[] {
     g.completionTokens += e.completionTokens ?? 0;
     g.cacheReadTokens += e.cacheReadTokens;
     g.cacheCreationTokens += e.cacheCreationTokens;
+    if (e.cacheCreation1hTokens) g.cacheCreation1hTokens = (g.cacheCreation1hTokens ?? 0) + e.cacheCreation1hTokens;
     g.thinkingTokens += e.thinkingTokens;
   }
   // SQL leaves the order unspecified; the store sorts so results (and test failures) read the same every run.
@@ -119,6 +120,11 @@ export interface RolledUp {
   cutoff: number;
 }
 
+/** The optional 1-hour cache-write field, present only when there is some (absent means none everywhere a row is built). */
+export function oneHourPart(n: number): { cacheCreation1hTokens?: number } {
+  return n > 0 ? { cacheCreation1hTokens: n } : {};
+}
+
 /** Id prefix of a rolled-up row; such rows are never rolled again. */
 const ROLL_PREFIX = 'roll:';
 
@@ -134,9 +140,14 @@ export function localDate(ts: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** Id of the rolled row a raw event belongs to: local day, model, repo label, surface, source. */
+/**
+ * Id of the rolled row a raw event belongs to: its 15-minute UTC bucket (the unit every read groups by),
+ * model, repo label, surface, source. Earlier versions rolled a whole local day into one row stamped at
+ * midnight, which put all of an old day's usage at hour 0 and skewed the hour-of-day views for any history
+ * older than the raw-row cap; such rows stay as they are, only new rollups use buckets.
+ */
 export function rollId(e: Pick<RawEvent, 'ts' | 'modelId' | 'repo' | 'surface' | 'source'>): string {
-  return `${ROLL_PREFIX}${localDate(e.ts)}:${e.modelId}:${e.repo ?? UNATTRIBUTED_REPO}:${e.surface}:${e.source}`;
+  return `${ROLL_PREFIX}${bucketStart(e.ts)}:${e.modelId}:${e.repo ?? UNATTRIBUTED_REPO}:${e.surface}:${e.source}`;
 }
 
 /** SUM() that keeps NULL when every value is NULL. */
@@ -152,8 +163,8 @@ export function mergeAttribution(a: RepoAttribution | null, b: RepoAttribution |
 }
 
 /**
- * Collapse raw events into one row per local day, model, surface, source and
- * repo label. A rolled row sits at local midnight, sums `requests` and every
+ * Collapse raw events into one row per 15-minute UTC bucket, model, surface, source and
+ * repo label. A rolled row sits at its bucket start, sums `requests` and every
  * token column (NULL only when every member's value is NULL), keeps
  * `heuristic` attribution if any member had it, and drops branch and language.
  * A repo literally named `unattributed` is the same sentinel as no repo and
@@ -178,7 +189,7 @@ export function rollUpGroups(events: readonly RawEvent[]): { rolled: RawEvent[];
 export function toRolledRow(e: RawEvent, id: string): RawEvent {
   return {
     id,
-    ts: startOf(e.ts, 'day'),
+    ts: bucketStart(e.ts),
     modelId: e.modelId,
     surface: e.surface,
     source: e.source,
@@ -191,6 +202,7 @@ export function toRolledRow(e: RawEvent, id: string): RawEvent {
     completionTokens: e.completionTokens,
     cacheReadTokens: e.cacheReadTokens,
     cacheCreationTokens: e.cacheCreationTokens,
+    ...oneHourPart(e.cacheCreation1hTokens ?? 0),
     thinkingTokens: e.thinkingTokens,
   };
 }
@@ -208,6 +220,7 @@ export function mergeRolledRow(into: RawEvent, add: RawEvent): RawEvent {
     completionTokens: sumOrNull(into.completionTokens, add.completionTokens),
     cacheReadTokens: into.cacheReadTokens + add.cacheReadTokens,
     cacheCreationTokens: into.cacheCreationTokens + add.cacheCreationTokens,
+    ...oneHourPart((into.cacheCreation1hTokens ?? 0) + (add.cacheCreation1hTokens ?? 0)),
     thinkingTokens: into.thinkingTokens + add.thinkingTokens,
   };
 }

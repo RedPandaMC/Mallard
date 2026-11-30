@@ -3,9 +3,9 @@
     "data": {
       "categories": [
         {"category":"input","cost":0.6662173092},
-        {"category":"output","cost":0.7187766908},
-        {"category":"thinking","cost":0.009},
-        {"category":"cache_creation","cost":0.021161},
+        {"category":"output","cost":0.7107766908},
+        {"category":"thinking","cost":0.008},
+        {"category":"cache_creation","cost":0.021786},
         {"category":"cache_read","cost":0.054364}
       ],
       "daily": [
@@ -18,7 +18,7 @@
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.06481,"catOutput":0.02044,"catThinking":0,"catTool":0,"cost":0.32525,"credits":9.16,"dayStart":1767686400000,"eventCount":6,"tokens":7700},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.00025,"catOutput":0.0002,"catThinking":0,"catTool":0,"cost":0.00045,"credits":0.33,"dayStart":1767772800000,"eventCount":1,"tokens":120},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.0002025,"catOutput":0.00017,"catThinking":0,"catTool":0,"cost":0.0003725,"credits":0.66,"dayStart":1767859200000,"eventCount":2,"tokens":98},
-        {"catCacheCreation":0.005,"catCacheRead":0.006,"catInput":0.0173,"catOutput":0.01625,"catThinking":0.009,"catTool":0,"cost":0.05355,"credits":36,"dayStart":1768204800000,"eventCount":3,"tokens":4790},
+        {"catCacheCreation":0.005625,"catCacheRead":0.006,"catInput":0.0173,"catOutput":0.00825,"catThinking":0.008,"catTool":0,"cost":0.045175,"credits":36,"dayStart":1768204800000,"eventCount":3,"tokens":4790},
         {"catCacheCreation":0,"catCacheRead":0.02,"catInput":0.005,"catOutput":0.0035,"catThinking":0,"catTool":0,"cost":0.0285,"credits":0.33,"dayStart":1768896000000,"eventCount":1,"tokens":5700},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.00081,"catOutput":0.001375,"catThinking":0,"catTool":0,"cost":0.002185,"credits":12.33,"dayStart":1768982400000,"eventCount":3,"tokens":415},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.002175,"catOutput":0.001977,"catThinking":0,"catTool":0,"cost":0.004152,"credits":13.98,"dayStart":1769846400000,"eventCount":11,"tokens":1290},
@@ -80,15 +80,15 @@
         {"credits":0.33,"hourLocal":23}
       ],
       "languages": [
-        {"cost":1.709989,"credits":553.04,"language":"unknown","tokens":218510},
+        {"cost":1.701614,"credits":553.04,"language":"unknown","tokens":218510},
         {"cost":0.01048,"credits":27,"language":"typescript","tokens":2022},
         {"cost":0.0013,"credits":0.33,"language":"python","tokens":2400},
         {"cost":0.00027,"credits":0.33,"language":"rust","tokens":72},
         {"cost":0.00068,"credits":0,"language":"go","tokens":220}
       ],
       "models": [
-        {"cost":0.272349,"credits":192,"modelId":"claude-sonnet-4-5-20250929","tokens":42718},
-        {"cost":0.25553,"credits":180,"modelId":"claude-opus-4-5-20251101","tokens":23550},
+        {"cost":0.266349,"credits":192,"modelId":"claude-sonnet-4-5-20250929","tokens":42718},
+        {"cost":0.253155,"credits":180,"modelId":"claude-opus-4-5-20251101","tokens":23550},
         {"cost":0.10858,"credits":90,"modelId":"claude-opus-4.5","tokens":11868},
         {"cost":0.34539,"credits":60,"modelId":"claude-sonnet-4.5","tokens":19490},
         {"cost":0.073875,"credits":10,"modelId":"claude-opus-4-1-20250805","tokens":2300},
@@ -109,7 +109,7 @@
       "repos": [
         {"cost":0.542789,"credits":230.47,"heuristicShare":0,"repo":"beta","tokens":70342},
         {"cost":0.848353,"credits":187.03,"heuristicShare":0,"repo":"unattributed","tokens":82015},
-        {"cost":0.324687,"credits":151.2,"heuristicShare":0,"repo":"alpha","tokens":69417},
+        {"cost":0.316312,"credits":151.2,"heuristicShare":0,"repo":"alpha","tokens":69417},
         {"cost":0.00689,"credits":12,"heuristicShare":1,"repo":"ide-repo","tokens":1450}
       ],
       "sankey": [
@@ -157,7 +157,7 @@
         {"count":1,"credits":0.33,"model":"o3-mini","surface":"unknown"},
         {"count":1,"credits":6,"model":"us.anthropic.claude-sonnet-4-5-20250929-v1:0","surface":"chat"}
       ],
-      "totals": {"all":{"cost":1.722719,"credits":580.7,"eventCount":166,"tokens":223224},"mtd":{"cost":0.1152318,"credits":85.31,"eventCount":21,"tokens":25434},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
+      "totals": {"all":{"cost":1.714344,"credits":580.7,"eventCount":166,"tokens":223224},"mtd":{"cost":0.1152318,"credits":85.31,"eventCount":21,"tokens":25434},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
       "weekday": [170.96,80.65,78.63,70.47,40.98,61.91,77.1]
     },
     "filter": {},
@@ -456,7 +456,7 @@
     "data": {
       "categories": [
         {"category":"input","cost":0.095154},
-        {"category":"output","cost":0.165},
+        {"category":"output","cost":0.159},
         {"category":"thinking","cost":0.006},
         {"category":"cache_creation","cost":0.002385},
         {"category":"cache_read","cost":0.00381}
@@ -464,7 +464,7 @@
       "daily": [
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.0024,"catOutput":0.00375,"catThinking":0,"catTool":0,"cost":0.00615,"credits":6,"dayStart":1767168000000,"eventCount":1,"tokens":1050},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.000231,"catOutput":0.000495,"catThinking":0,"catTool":0,"cost":0.000726,"credits":6,"dayStart":1767340800000,"eventCount":1,"tokens":110},
-        {"catCacheCreation":0,"catCacheRead":0,"catInput":0.0033,"catOutput":0.009,"catThinking":0.006,"catTool":0,"cost":0.0183,"credits":6,"dayStart":1768204800000,"eventCount":1,"tokens":1700},
+        {"catCacheCreation":0,"catCacheRead":0,"catInput":0.0033,"catOutput":0.003,"catThinking":0.006,"catTool":0,"cost":0.0123,"credits":6,"dayStart":1768204800000,"eventCount":1,"tokens":1700},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.00075,"catOutput":0.001275,"catThinking":0,"catTool":0,"cost":0.002025,"credits":12,"dayStart":1768982400000,"eventCount":2,"tokens":335},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.000618,"catOutput":0.00069,"catThinking":0,"catTool":0,"cost":0.001308,"credits":12,"dayStart":1769846400000,"eventCount":2,"tokens":252},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.0003,"catOutput":0.0003,"catThinking":0,"catTool":0,"cost":0.0006,"credits":6,"dayStart":1769932800000,"eventCount":1,"tokens":120},
@@ -502,12 +502,12 @@
         {"credits":12,"hourLocal":22}
       ],
       "languages": [
-        {"cost":0.270789,"credits":186,"language":"unknown","tokens":42438},
+        {"cost":0.264789,"credits":186,"language":"unknown","tokens":42438},
         {"cost":0.00156,"credits":6,"language":"typescript","tokens":280}
       ],
-      "models": [{"cost":0.272349,"credits":192,"modelId":"claude-sonnet-4-5-20250929","tokens":42718}],
+      "models": [{"cost":0.266349,"credits":192,"modelId":"claude-sonnet-4-5-20250929","tokens":42718}],
       "repos": [
-        {"cost":0.124554,"credits":84,"heuristicShare":0,"repo":"alpha","tokens":18667},
+        {"cost":0.118554,"credits":84,"heuristicShare":0,"repo":"alpha","tokens":18667},
         {"cost":0.137085,"credits":84,"heuristicShare":0,"repo":"beta","tokens":22169},
         {"cost":0.00915,"credits":18,"heuristicShare":0,"repo":"unattributed","tokens":1602},
         {"cost":0.00156,"credits":6,"heuristicShare":1,"repo":"ide-repo","tokens":280}
@@ -516,7 +516,7 @@
         {"count":12,"credits":72,"model":"claude-sonnet-4-5-20250929","surface":"agent"},
         {"count":20,"credits":120,"model":"claude-sonnet-4-5-20250929","surface":"chat"}
       ],
-      "totals": {"all":{"cost":0.272349,"credits":192,"eventCount":32,"tokens":42718},"mtd":{"cost":0.02055,"credits":30,"eventCount":5,"tokens":3482},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
+      "totals": {"all":{"cost":0.266349,"credits":192,"eventCount":32,"tokens":42718},"mtd":{"cost":0.02055,"credits":30,"eventCount":5,"tokens":3482},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
       "weekday": [72,12,12,30,6,12,48]
     },
     "filter": {"models":["claude-sonnet-4-5-20250929"]},
@@ -532,16 +532,16 @@
     "data": {
       "categories": [
         {"category":"input","cost":0.105409},
-        {"category":"output","cost":0.152083},
-        {"category":"thinking","cost":0.003},
-        {"category":"cache_creation","cost":0.008125},
+        {"category":"output","cost":0.150083},
+        {"category":"thinking","cost":0.002},
+        {"category":"cache_creation","cost":0.00875},
         {"category":"cache_read","cost":0.018755}
       ],
       "daily": [
         {"catCacheCreation":0.003125,"catCacheRead":0.0035,"catInput":0.015,"catOutput":0.0225,"catThinking":0,"catTool":0,"cost":0.044125,"credits":15,"dayStart":1767168000000,"eventCount":1,"tokens":3900},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.0024,"catOutput":0.0024,"catThinking":0,"catTool":0,"cost":0.0048,"credits":0,"dayStart":1767600000000,"eventCount":1,"tokens":1500},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0,"catOutput":0,"catThinking":0,"catTool":0,"cost":0,"credits":0,"dayStart":1767686400000,"eventCount":1,"tokens":0},
-        {"catCacheCreation":0.005,"catCacheRead":0.006,"catInput":0.014,"catOutput":0.00725,"catThinking":0.003,"catTool":0,"cost":0.03525,"credits":30,"dayStart":1768204800000,"eventCount":2,"tokens":3090},
+        {"catCacheCreation":0.005625,"catCacheRead":0.006,"catInput":0.014,"catOutput":0.00525,"catThinking":0.002,"catTool":0,"cost":0.032875,"credits":30,"dayStart":1768204800000,"eventCount":2,"tokens":3090},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.000558,"catOutput":0.000432,"catThinking":0,"catTool":0,"cost":0.00099,"credits":0,"dayStart":1769846400000,"eventCount":3,"tokens":333},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.00062,"catOutput":0.000488,"catThinking":0,"catTool":0,"cost":0.001108,"credits":0,"dayStart":1772438400000,"eventCount":2,"tokens":371},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.002142,"catOutput":0.002685,"catThinking":0,"catTool":0,"cost":0.004827,"credits":15,"dayStart":1772956800000,"eventCount":3,"tokens":699},
@@ -569,17 +569,17 @@
         {"credits":15,"hourLocal":22}
       ],
       "languages": [
-        {"cost":0.282422,"credits":165,"language":"unknown","tokens":32006},
+        {"cost":0.280047,"credits":165,"language":"unknown","tokens":32006},
         {"cost":0.00427,"credits":15,"language":"typescript","tokens":792},
         {"cost":0.00068,"credits":0,"language":"go","tokens":220}
       ],
       "models": [
-        {"cost":0.25553,"credits":180,"modelId":"claude-opus-4-5-20251101","tokens":23550},
+        {"cost":0.253155,"credits":180,"modelId":"claude-opus-4-5-20251101","tokens":23550},
         {"cost":0.031842,"credits":0,"modelId":"gpt-4.1","tokens":9468}
       ],
       "repos": [
         {"cost":0.173405,"credits":120,"heuristicShare":0,"repo":"beta","tokens":16258},
-        {"cost":0.082125,"credits":60,"heuristicShare":0,"repo":"alpha","tokens":7292},
+        {"cost":0.07975,"credits":60,"heuristicShare":0,"repo":"alpha","tokens":7292},
         {"cost":0.00068,"credits":0,"heuristicShare":1,"repo":"ide-repo","tokens":220},
         {"cost":0.031162,"credits":0,"heuristicShare":0,"repo":"unattributed","tokens":9248}
       ],
@@ -587,7 +587,7 @@
         {"count":3,"credits":45,"model":"claude-opus-4-5-20251101","surface":"agent"},
         {"count":9,"credits":135,"model":"claude-opus-4-5-20251101","surface":"chat"}
       ],
-      "totals": {"all":{"cost":0.287372,"credits":180,"eventCount":31,"tokens":33018},"mtd":{"cost":0.013927,"credits":45,"eventCount":6,"tokens":1925},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
+      "totals": {"all":{"cost":0.284997,"credits":180,"eventCount":31,"tokens":33018},"mtd":{"cost":0.013927,"credits":45,"eventCount":6,"tokens":1925},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
       "weekday": [75,30,15,30,0,15,15]
     },
     "filter": {"models":["gpt-4.1","claude-opus-4-5-20251101"]},
@@ -603,15 +603,15 @@
     "data": {
       "categories": [
         {"category":"input","cost":0.098486},
-        {"category":"output","cost":0.149565},
-        {"category":"thinking","cost":0.009},
-        {"category":"cache_creation","cost":0.011586},
+        {"category":"output","cost":0.141565},
+        {"category":"thinking","cost":0.008},
+        {"category":"cache_creation","cost":0.012211},
         {"category":"cache_read","cost":0.0295}
       ],
       "daily": [
         {"catCacheCreation":0.003125,"catCacheRead":0.0035,"catInput":0.0174,"catOutput":0.02625,"catThinking":0,"catTool":0,"cost":0.050275,"credits":21,"dayStart":1767168000000,"eventCount":2,"tokens":4950},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.000231,"catOutput":0.000495,"catThinking":0,"catTool":0,"cost":0.000726,"credits":6,"dayStart":1767340800000,"eventCount":1,"tokens":110},
-        {"catCacheCreation":0.005,"catCacheRead":0.006,"catInput":0.0173,"catOutput":0.01625,"catThinking":0.009,"catTool":0,"cost":0.05355,"credits":36,"dayStart":1768204800000,"eventCount":3,"tokens":4790},
+        {"catCacheCreation":0.005625,"catCacheRead":0.006,"catInput":0.0173,"catOutput":0.00825,"catThinking":0.008,"catTool":0,"cost":0.045175,"credits":36,"dayStart":1768204800000,"eventCount":3,"tokens":4790},
         {"catCacheCreation":0,"catCacheRead":0.02,"catInput":0.005,"catOutput":0.0035,"catThinking":0,"catTool":0,"cost":0.0285,"credits":0.33,"dayStart":1768896000000,"eventCount":1,"tokens":5700},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.00081,"catOutput":0.001375,"catThinking":0,"catTool":0,"cost":0.002185,"credits":12.33,"dayStart":1768982400000,"eventCount":3,"tokens":415},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.000927,"catOutput":0.001035,"catThinking":0,"catTool":0,"cost":0.001962,"credits":12.99,"dayStart":1769846400000,"eventCount":5,"tokens":630},
@@ -648,16 +648,16 @@
         {"credits":15,"hourLocal":22}
       ],
       "languages": [
-        {"cost":0.295387,"credits":133.95,"language":"unknown","tokens":65115},
+        {"cost":0.287012,"credits":133.95,"language":"unknown","tokens":65115},
         {"cost":0.00275,"credits":15,"language":"typescript","tokens":302}
       ],
       "models": [
-        {"cost":0.124554,"credits":84,"modelId":"claude-sonnet-4-5-20250929","tokens":18667},
-        {"cost":0.082125,"credits":60,"modelId":"claude-opus-4-5-20251101","tokens":7292},
+        {"cost":0.118554,"credits":84,"modelId":"claude-sonnet-4-5-20250929","tokens":18667},
+        {"cost":0.07975,"credits":60,"modelId":"claude-opus-4-5-20251101","tokens":7292},
         {"cost":0.061882,"credits":3.3,"modelId":"claude-haiku-4-5-20251001","tokens":21858},
         {"cost":0.029576,"credits":1.65,"modelId":"claude-3-5-haiku-20241022","tokens":17600}
       ],
-      "repos": [{"cost":0.298137,"credits":148.95,"heuristicShare":0,"repo":"alpha","tokens":65417}],
+      "repos": [{"cost":0.289762,"credits":148.95,"heuristicShare":0,"repo":"alpha","tokens":65417}],
       "sankey": [
         {"count":1,"credits":0.33,"model":"claude-3-5-haiku-20241022","surface":"agent"},
         {"count":4,"credits":1.32,"model":"claude-3-5-haiku-20241022","surface":"chat"},
@@ -668,7 +668,7 @@
         {"count":6,"credits":36,"model":"claude-sonnet-4-5-20250929","surface":"agent"},
         {"count":8,"credits":48,"model":"claude-sonnet-4-5-20250929","surface":"chat"}
       ],
-      "totals": {"all":{"cost":0.298137,"credits":148.95,"eventCount":33,"tokens":65417},"mtd":{"cost":0.0213228,"credits":21.33,"eventCount":3,"tokens":7402},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
+      "totals": {"all":{"cost":0.289762,"credits":148.95,"eventCount":33,"tokens":65417},"mtd":{"cost":0.0213228,"credits":21.33,"eventCount":3,"tokens":7402},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
       "weekday": [33.66,36.66,6.66,39.66,0.66,12.33,19.32]
     },
     "filter": {"repos":["alpha"]},
@@ -805,9 +805,9 @@
     "data": {
       "categories": [
         {"category":"input","cost":0.4578123092},
-        {"category":"output","cost":0.3823916908},
-        {"category":"thinking","cost":0.009},
-        {"category":"cache_creation","cost":0.011586},
+        {"category":"output","cost":0.3743916908},
+        {"category":"thinking","cost":0.008},
+        {"category":"cache_creation","cost":0.012211},
         {"category":"cache_read","cost":0.0295}
       ],
       "daily": [
@@ -817,7 +817,7 @@
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.06481,"catOutput":0.02044,"catThinking":0,"catTool":0,"cost":0.32525,"credits":9.16,"dayStart":1767686400000,"eventCount":6,"tokens":7700},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.00025,"catOutput":0.0002,"catThinking":0,"catTool":0,"cost":0.00045,"credits":0.33,"dayStart":1767772800000,"eventCount":1,"tokens":120},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.0002025,"catOutput":0.00017,"catThinking":0,"catTool":0,"cost":0.0003725,"credits":0.66,"dayStart":1767859200000,"eventCount":2,"tokens":98},
-        {"catCacheCreation":0.005,"catCacheRead":0.006,"catInput":0.0173,"catOutput":0.01625,"catThinking":0.009,"catTool":0,"cost":0.05355,"credits":36,"dayStart":1768204800000,"eventCount":3,"tokens":4790},
+        {"catCacheCreation":0.005625,"catCacheRead":0.006,"catInput":0.0173,"catOutput":0.00825,"catThinking":0.008,"catTool":0,"cost":0.045175,"credits":36,"dayStart":1768204800000,"eventCount":3,"tokens":4790},
         {"catCacheCreation":0,"catCacheRead":0.02,"catInput":0.005,"catOutput":0.0035,"catThinking":0,"catTool":0,"cost":0.0285,"credits":0.33,"dayStart":1768896000000,"eventCount":1,"tokens":5700},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.00081,"catOutput":0.001375,"catThinking":0,"catTool":0,"cost":0.002185,"credits":12.33,"dayStart":1768982400000,"eventCount":3,"tokens":415},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.002175,"catOutput":0.001977,"catThinking":0,"catTool":0,"cost":0.004152,"credits":13.98,"dayStart":1769846400000,"eventCount":11,"tokens":1290},
@@ -874,15 +874,15 @@
         {"credits":0.33,"hourLocal":23}
       ],
       "languages": [
-        {"cost":1.13765,"credits":320.32,"language":"unknown","tokens":143268},
+        {"cost":1.129275,"credits":320.32,"language":"unknown","tokens":143268},
         {"cost":0.00427,"credits":15,"language":"typescript","tokens":792},
         {"cost":0.0013,"credits":0.33,"language":"python","tokens":2400},
         {"cost":0.00027,"credits":0.33,"language":"rust","tokens":72}
       ],
       "models": [
-        {"cost":0.133704,"credits":102,"modelId":"claude-sonnet-4-5-20250929","tokens":20269},
+        {"cost":0.127704,"credits":102,"modelId":"claude-sonnet-4-5-20250929","tokens":20269},
         {"cost":0.10858,"credits":90,"modelId":"claude-opus-4.5","tokens":11868},
-        {"cost":0.082125,"credits":60,"modelId":"claude-opus-4-5-20251101","tokens":7292},
+        {"cost":0.07975,"credits":60,"modelId":"claude-opus-4-5-20251101","tokens":7292},
         {"cost":0.34074,"credits":54,"modelId":"claude-sonnet-4.5","tokens":18540},
         {"cost":0.0503175,"credits":7.59,"modelId":"gpt-4o","tokens":8730},
         {"cost":0.0391625,"credits":7,"modelId":"gemini-2.5-pro","tokens":11870},
@@ -895,7 +895,7 @@
       ],
       "repos": [
         {"cost":0.845353,"credits":187.03,"heuristicShare":0,"repo":"unattributed","tokens":81115},
-        {"cost":0.298137,"credits":148.95,"heuristicShare":0,"repo":"alpha","tokens":65417}
+        {"cost":0.289762,"credits":148.95,"heuristicShare":0,"repo":"alpha","tokens":65417}
       ],
       "sankey": [
         {"count":1,"credits":0.33,"model":"claude-3-5-haiku-20241022","surface":"agent"},
@@ -935,7 +935,7 @@
         {"count":1,"credits":0.33,"model":"o3-mini","surface":"inline"},
         {"count":1,"credits":0.33,"model":"o3-mini","surface":"unknown"}
       ],
-      "totals": {"all":{"cost":1.14349,"credits":335.98,"eventCount":120,"tokens":146532},"mtd":{"cost":0.0458748,"credits":29.32,"eventCount":10,"tokens":12698},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
+      "totals": {"all":{"cost":1.135115,"credits":335.98,"eventCount":120,"tokens":146532},"mtd":{"cost":0.0458748,"credits":29.32,"eventCount":10,"tokens":12698},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
       "weekday": [66.64,66.65,55.3,49.47,23.98,44.66,29.28]
     },
     "filter": {"repos":["alpha","unattributed"]},
@@ -1169,15 +1169,15 @@
     "data": {
       "categories": [
         {"category":"input","cost":0.297101},
-        {"category":"output","cost":0.47551},
-        {"category":"thinking","cost":0.009},
-        {"category":"cache_creation","cost":0.017411},
+        {"category":"output","cost":0.46751},
+        {"category":"thinking","cost":0.008},
+        {"category":"cache_creation","cost":0.018036},
         {"category":"cache_read","cost":0.053164}
       ],
       "daily": [
         {"catCacheCreation":0.003125,"catCacheRead":0.0035,"catInput":0.0174,"catOutput":0.02625,"catThinking":0,"catTool":0,"cost":0.050275,"credits":21,"dayStart":1767168000000,"eventCount":2,"tokens":4950},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.000231,"catOutput":0.000495,"catThinking":0,"catTool":0,"cost":0.000726,"credits":6,"dayStart":1767340800000,"eventCount":1,"tokens":110},
-        {"catCacheCreation":0.005,"catCacheRead":0.006,"catInput":0.0173,"catOutput":0.01625,"catThinking":0.009,"catTool":0,"cost":0.05355,"credits":36,"dayStart":1768204800000,"eventCount":3,"tokens":4790},
+        {"catCacheCreation":0.005625,"catCacheRead":0.006,"catInput":0.0173,"catOutput":0.00825,"catThinking":0.008,"catTool":0,"cost":0.045175,"credits":36,"dayStart":1768204800000,"eventCount":3,"tokens":4790},
         {"catCacheCreation":0,"catCacheRead":0.02,"catInput":0.005,"catOutput":0.0035,"catThinking":0,"catTool":0,"cost":0.0285,"credits":0.33,"dayStart":1768896000000,"eventCount":1,"tokens":5700},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.00081,"catOutput":0.001375,"catThinking":0,"catTool":0,"cost":0.002185,"credits":12.33,"dayStart":1768982400000,"eventCount":3,"tokens":415},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.000927,"catOutput":0.001035,"catThinking":0,"catTool":0,"cost":0.001962,"credits":12.99,"dayStart":1769846400000,"eventCount":5,"tokens":630},
@@ -1229,12 +1229,12 @@
         {"credits":27,"hourLocal":22}
       ],
       "languages": [
-        {"cost":0.847876,"credits":382.75,"language":"unknown","tokens":137369},
+        {"cost":0.839501,"credits":382.75,"language":"unknown","tokens":137369},
         {"cost":0.00431,"credits":21,"language":"typescript","tokens":582}
       ],
       "models": [
-        {"cost":0.272349,"credits":192,"modelId":"claude-sonnet-4-5-20250929","tokens":42718},
-        {"cost":0.25553,"credits":180,"modelId":"claude-opus-4-5-20251101","tokens":23550},
+        {"cost":0.266349,"credits":192,"modelId":"claude-sonnet-4-5-20250929","tokens":42718},
+        {"cost":0.253155,"credits":180,"modelId":"claude-opus-4-5-20251101","tokens":23550},
         {"cost":0.073875,"credits":10,"modelId":"claude-opus-4-1-20250805","tokens":2300},
         {"cost":0.071407,"credits":6.27,"modelId":"claude-haiku-4-5-20251001","tokens":27163},
         {"cost":0.130887,"credits":6,"modelId":"claude-sonnet-4-20250514","tokens":20450},
@@ -1244,7 +1244,7 @@
       ],
       "repos": [
         {"cost":0.542789,"credits":230.47,"heuristicShare":0,"repo":"beta","tokens":70342},
-        {"cost":0.298137,"credits":148.95,"heuristicShare":0,"repo":"alpha","tokens":65417},
+        {"cost":0.289762,"credits":148.95,"heuristicShare":0,"repo":"alpha","tokens":65417},
         {"cost":0.0097,"credits":18.33,"heuristicShare":0,"repo":"unattributed","tokens":1912},
         {"cost":0.00156,"credits":6,"heuristicShare":1,"repo":"ide-repo","tokens":280}
       ],
@@ -1263,7 +1263,7 @@
         {"count":20,"credits":120,"model":"claude-sonnet-4-5-20250929","surface":"chat"},
         {"count":1,"credits":6,"model":"us.anthropic.claude-sonnet-4-5-20250929-v1:0","surface":"chat"}
       ],
-      "totals": {"all":{"cost":0.852186,"credits":403.75,"eventCount":78,"tokens":137951},"mtd":{"cost":0.0869548,"credits":77.32,"eventCount":13,"tokens":19259},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
+      "totals": {"all":{"cost":0.843811,"credits":403.75,"eventCount":78,"tokens":137951},"mtd":{"cost":0.0869548,"credits":77.32,"eventCount":13,"tokens":19259},"today":{"cost":0,"credits":0,"eventCount":0,"tokens":0}},
       "weekday": [149.98,49.99,29.99,60.66,17.66,28.33,67.14]
     },
     "filter": {"sources":["claude-code"],"surfaces":["chat","agent"]},
@@ -1540,7 +1540,7 @@
       "daily": {"days":46,"first":1739174400000,"last":1793516400000},
       "estimatedEventCount": 166,
       "reduced": "unfiltered read at an edge now: totals and daily extent only",
-      "totals": {"all":{"cost":1.722719,"credits":580.7,"eventCount":166,"tokens":223224},"mtd":{"cost":0.4884855,"credits":99.79,"eventCount":31,"tokens":32423},"today":{"cost":0.004152,"credits":13.98,"eventCount":11,"tokens":1290}}
+      "totals": {"all":{"cost":1.714344,"credits":580.7,"eventCount":166,"tokens":223224},"mtd":{"cost":0.4801105,"credits":99.79,"eventCount":31,"tokens":32423},"today":{"cost":0.004152,"credits":13.98,"eventCount":11,"tokens":1290}}
     },
     "filter": {},
     "label": "none",
@@ -1638,9 +1638,9 @@
     "data": {
       "categories": [
         {"category":"input","cost":0.1281785},
-        {"category":"output","cost":0.080307},
-        {"category":"thinking","cost":0.009},
-        {"category":"cache_creation","cost":0.005},
+        {"category":"output","cost":0.072307},
+        {"category":"thinking","cost":0.008},
+        {"category":"cache_creation","cost":0.005625},
         {"category":"cache_read","cost":0.026}
       ],
       "daily": [
@@ -1649,7 +1649,7 @@
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.06481,"catOutput":0.02044,"catThinking":0,"catTool":0,"cost":0.32525,"credits":9.16,"dayStart":1767686400000,"eventCount":6,"tokens":7700},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.00025,"catOutput":0.0002,"catThinking":0,"catTool":0,"cost":0.00045,"credits":0.33,"dayStart":1767772800000,"eventCount":1,"tokens":120},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.0002025,"catOutput":0.00017,"catThinking":0,"catTool":0,"cost":0.0003725,"credits":0.66,"dayStart":1767859200000,"eventCount":2,"tokens":98},
-        {"catCacheCreation":0.005,"catCacheRead":0.006,"catInput":0.0173,"catOutput":0.01625,"catThinking":0.009,"catTool":0,"cost":0.05355,"credits":36,"dayStart":1768204800000,"eventCount":3,"tokens":4790},
+        {"catCacheCreation":0.005625,"catCacheRead":0.006,"catInput":0.0173,"catOutput":0.00825,"catThinking":0.008,"catTool":0,"cost":0.045175,"credits":36,"dayStart":1768204800000,"eventCount":3,"tokens":4790},
         {"catCacheCreation":0,"catCacheRead":0.02,"catInput":0.005,"catOutput":0.0035,"catThinking":0,"catTool":0,"cost":0.0285,"credits":0.33,"dayStart":1768896000000,"eventCount":1,"tokens":5700},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.00081,"catOutput":0.001375,"catThinking":0,"catTool":0,"cost":0.002185,"credits":12.33,"dayStart":1768982400000,"eventCount":3,"tokens":415},
         {"catCacheCreation":0,"catCacheRead":0,"catInput":0.002175,"catOutput":0.001977,"catThinking":0,"catTool":0,"cost":0.004152,"credits":13.98,"dayStart":1769846400000,"eventCount":11,"tokens":1290}
@@ -1669,12 +1669,12 @@
         {"credits":0.33,"hourLocal":23}
       ],
       "languages": [
-        {"cost":0.4871855,"credits":99.46,"language":"unknown","tokens":30023},
+        {"cost":0.4788105,"credits":99.46,"language":"unknown","tokens":30023},
         {"cost":0.0013,"credits":0.33,"language":"python","tokens":2400}
       ],
       "models": [
-        {"cost":0.022359,"credits":36,"modelId":"claude-sonnet-4-5-20250929","tokens":2397},
-        {"cost":0.03525,"credits":30,"modelId":"claude-opus-4-5-20251101","tokens":3090},
+        {"cost":0.016359,"credits":36,"modelId":"claude-sonnet-4-5-20250929","tokens":2397},
+        {"cost":0.032875,"credits":30,"modelId":"claude-opus-4-5-20251101","tokens":3090},
         {"cost":0.04,"credits":15,"modelId":"claude-opus-4.5","tokens":4800},
         {"cost":0.2685,"credits":12,"modelId":"claude-sonnet-4.5","tokens":5900},
         {"cost":0.0020225,"credits":1.98,"modelId":"gpt-4o","tokens":545},
@@ -1686,7 +1686,7 @@
         {"cost":0.00579,"credits":0,"modelId":"gpt-4.1","tokens":1833}
       ],
       "repos": [
-        {"cost":0.086923,"credits":67.65,"heuristicShare":0,"repo":"alpha","tokens":11645},
+        {"cost":0.078548,"credits":67.65,"heuristicShare":0,"repo":"alpha","tokens":11645},
         {"cost":0.4015625,"credits":32.14,"heuristicShare":0,"repo":"unattributed","tokens":20778}
       ],
       "sankey": [
@@ -1705,7 +1705,7 @@
         {"count":1,"credits":1.5,"model":"mystery-model-x","surface":"chat"},
         {"count":1,"credits":0.33,"model":"o3-mini","surface":"chat"}
       ],
-      "totals": {"all":{"cost":0.4884855,"credits":99.79,"eventCount":31,"tokens":32423},"mtd":{"cost":0.4884855,"credits":99.79,"eventCount":31,"tokens":32423},"today":{"cost":0.004152,"credits":13.98,"eventCount":11,"tokens":1290}},
+      "totals": {"all":{"cost":0.4801105,"credits":99.79,"eventCount":31,"tokens":32423},"mtd":{"cost":0.4801105,"credits":99.79,"eventCount":31,"tokens":32423},"today":{"cost":0.004152,"credits":13.98,"eventCount":11,"tokens":1290}},
       "weekday": [0,57,9.49,12.66,0.66,6,13.98]
     },
     "filter": {"rangePreset":"month"},
@@ -1719,7 +1719,7 @@
       "daily": {"days":46,"first":1739174400000,"last":1793516400000},
       "estimatedEventCount": 166,
       "reduced": "unfiltered read at an edge now: totals and daily extent only",
-      "totals": {"all":{"cost":1.722719,"credits":580.7,"eventCount":166,"tokens":223224},"mtd":{"cost":0.019612,"credits":14.83,"eventCount":5,"tokens":4540},"today":{"cost":0.0006,"credits":6,"eventCount":1,"tokens":120}}
+      "totals": {"all":{"cost":1.714344,"credits":580.7,"eventCount":166,"tokens":223224},"mtd":{"cost":0.019612,"credits":14.83,"eventCount":5,"tokens":4540},"today":{"cost":0.0006,"credits":6,"eventCount":1,"tokens":120}}
     },
     "filter": {},
     "label": "none",
@@ -1843,7 +1843,7 @@
       "daily": {"days":46,"first":1739174400000,"last":1793516400000},
       "estimatedEventCount": 166,
       "reduced": "unfiltered read at an edge now: totals and daily extent only",
-      "totals": {"all":{"cost":1.722719,"credits":580.7,"eventCount":166,"tokens":223224},"mtd":{"cost":0.1152318,"credits":85.31,"eventCount":21,"tokens":25434},"today":{"cost":0.1152318,"credits":85.31,"eventCount":21,"tokens":25434}}
+      "totals": {"all":{"cost":1.714344,"credits":580.7,"eventCount":166,"tokens":223224},"mtd":{"cost":0.1152318,"credits":85.31,"eventCount":21,"tokens":25434},"today":{"cost":0.1152318,"credits":85.31,"eventCount":21,"tokens":25434}}
     },
     "filter": {},
     "label": "none",
@@ -2077,7 +2077,7 @@
       "daily": {"days":46,"first":1739174400000,"last":1793516400000},
       "estimatedEventCount": 166,
       "reduced": "unfiltered read at an edge now: totals and daily extent only",
-      "totals": {"all":{"cost":1.722719,"credits":580.7,"eventCount":166,"tokens":223224},"mtd":{"cost":0.1152318,"credits":85.31,"eventCount":21,"tokens":25434},"today":{"cost":0.1152318,"credits":85.31,"eventCount":21,"tokens":25434}}
+      "totals": {"all":{"cost":1.714344,"credits":580.7,"eventCount":166,"tokens":223224},"mtd":{"cost":0.1152318,"credits":85.31,"eventCount":21,"tokens":25434},"today":{"cost":0.1152318,"credits":85.31,"eventCount":21,"tokens":25434}}
     },
     "filter": {},
     "label": "none",

@@ -65,7 +65,12 @@ CREATE TABLE ingest_state (
 );
 `;
 
-export const MIGRATIONS: readonly Migration[] = [{ version: 1, sql: V1 }];
+/** v2: the 1-hour part of the cache writes (billed at 2x input; the rest of `cacheCreationTokens` is the 1.25x default). */
+const V2 = `
+ALTER TABLE events ADD COLUMN cacheCreation1hTokens INTEGER NOT NULL DEFAULT 0;
+`;
+
+export const MIGRATIONS: readonly Migration[] = [{ version: 1, sql: V1 }, { version: 2, sql: V2 }];
 
 /** The newest schema version this build writes. */
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

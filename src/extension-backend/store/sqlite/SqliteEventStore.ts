@@ -17,7 +17,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { AggregateGroup, IngestState, InsertResult, IUsageStore, RawEvent } from '../../domain/contracts';
-import { BUCKET_MS, bucketStart, capCutoff, mergeRolledRow, retentionCutoff, rollId, toRolledRow } from '../../domain/groupEvents';
+import { BUCKET_MS, bucketStart, capCutoff, mergeRolledRow, oneHourPart, retentionCutoff, rollId, toRolledRow } from '../../domain/groupEvents';
 import type { RepoAttribution, SourceKind, Surface } from '../../domain/types';
 import type { Logger } from '../../util/logger';
 import { nextBucketStart } from '../../util/time';
@@ -78,10 +78,10 @@ export class PartialInsertError extends Error {
 
 // ── SQL ───────────────────────────────────────────────────────────────────────
 
-const COLUMNS = 'id, ts, modelId, surface, source, repo, branch, attribution, language, requests, promptTokens, completionTokens, cacheReadTokens, cacheCreationTokens, thinkingTokens';
+const COLUMNS = 'id, ts, modelId, surface, source, repo, branch, attribution, language, requests, promptTokens, completionTokens, cacheReadTokens, cacheCreationTokens, cacheCreation1hTokens, thinkingTokens';
 const NOT_ROLLED = "substr(id, 1, 5) <> 'roll:'";
 
-const INSERT_SQL = `INSERT INTO events (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`;
+const INSERT_SQL = `INSERT INTO events (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`;
 
 /**
  * A later line of the same Claude message (streamed usage grows) raises each
@@ -101,21 +101,22 @@ UPDATE events SET
   completionTokens    = CASE WHEN ? > coalesce(completionTokens, 0) THEN ? ELSE completionTokens END,
   cacheReadTokens     = CASE WHEN ? > cacheReadTokens     THEN ? ELSE cacheReadTokens END,
   cacheCreationTokens = CASE WHEN ? > cacheCreationTokens THEN ? ELSE cacheCreationTokens END,
+  cacheCreation1hTokens = CASE WHEN ? > cacheCreation1hTokens THEN ? ELSE cacheCreation1hTokens END,
   thinkingTokens      = CASE WHEN ? > thinkingTokens      THEN ? ELSE thinkingTokens END,
   surface             = CASE WHEN ? = 'agent' THEN 'agent' ELSE surface END
 WHERE id = ? AND source = 'claude-code' AND (
   coalesce(?, 0) > coalesce(promptTokens, 0) OR coalesce(?, 0) > coalesce(completionTokens, 0) OR
-  ? > cacheReadTokens OR ? > cacheCreationTokens OR ? > thinkingTokens OR (? = 'agent' AND surface <> 'agent'))`;
+  ? > cacheReadTokens OR ? > cacheCreationTokens OR ? > cacheCreation1hTokens OR ? > thinkingTokens OR (? = 'agent' AND surface <> 'agent'))`;
 
 /** The arguments of {@link RAISE_TOKENS_SQL}, in the order its `?` placeholders appear. */
 function raiseParams(e: RawEvent): Array<number | string | null> {
-  const p = e.promptTokens, c = e.completionTokens, cr = e.cacheReadTokens, cc = e.cacheCreationTokens, th = e.thinkingTokens, s = e.surface;
-  return [p, p, c, c, cr, cr, cc, cc, th, th, s, e.id, p, c, cr, cc, th, s];
+  const p = e.promptTokens, c = e.completionTokens, cr = e.cacheReadTokens, cc = e.cacheCreationTokens, c1 = e.cacheCreation1hTokens ?? 0, th = e.thinkingTokens, s = e.surface;
+  return [p, p, c, c, cr, cr, cc, cc, c1, c1, th, th, s, e.id, p, c, cr, cc, c1, th, s];
 }
 
 /** Rolled rows: sums into an existing roll row, NULL tokens stay NULL only when both sides are, 'heuristic' wins. */
 const ROLL_UPSERT_SQL = `
-INSERT INTO events (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?)
+INSERT INTO events (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   requests = requests + excluded.requests,
   promptTokens = CASE WHEN promptTokens IS NULL AND excluded.promptTokens IS NULL THEN NULL
@@ -124,6 +125,7 @@ ON CONFLICT(id) DO UPDATE SET
                           ELSE coalesce(completionTokens, 0) + coalesce(excluded.completionTokens, 0) END,
   cacheReadTokens = cacheReadTokens + excluded.cacheReadTokens,
   cacheCreationTokens = cacheCreationTokens + excluded.cacheCreationTokens,
+  cacheCreation1hTokens = cacheCreation1hTokens + excluded.cacheCreation1hTokens,
   thinkingTokens = thinkingTokens + excluded.thinkingTokens,
   attribution = CASE WHEN attribution = 'heuristic' OR excluded.attribution = 'heuristic' THEN 'heuristic'
                      WHEN attribution = 'authoritative' OR excluded.attribution = 'authoritative' THEN 'authoritative'
@@ -135,7 +137,7 @@ SELECT ts - ts % ${BUCKET_MS} AS bucketStartMs, modelId, surface, source, repo, 
        (COALESCE(promptTokens, 0) + COALESCE(completionTokens, 0) > 0) AS tokensKnown,
        SUM(requests) AS requests,
        SUM(COALESCE(promptTokens, 0)) AS promptTokens, SUM(COALESCE(completionTokens, 0)) AS completionTokens,
-       SUM(cacheReadTokens) AS cacheReadTokens, SUM(cacheCreationTokens) AS cacheCreationTokens, SUM(thinkingTokens) AS thinkingTokens
+       SUM(cacheReadTokens) AS cacheReadTokens, SUM(cacheCreationTokens) AS cacheCreationTokens, SUM(cacheCreation1hTokens) AS cacheCreation1hTokens, SUM(thinkingTokens) AS thinkingTokens
 FROM events ${where}
 GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9
 ORDER BY 1, 2, 3, 4, 5, 6, 7, 8, 9`;
@@ -163,6 +165,7 @@ function toEvent(row: SqlRow): RawEvent {
     completionTokens: nullableNum(row['completionTokens']),
     cacheReadTokens: num(row['cacheReadTokens']),
     cacheCreationTokens: num(row['cacheCreationTokens']),
+    ...oneHourPart(num(row['cacheCreation1hTokens'])),
     thinkingTokens: num(row['thinkingTokens']),
   };
 }
@@ -183,13 +186,14 @@ function toGroup(row: SqlRow): AggregateGroup {
     completionTokens: num(row['completionTokens']),
     cacheReadTokens: num(row['cacheReadTokens']),
     cacheCreationTokens: num(row['cacheCreationTokens']),
+    ...oneHourPart(num(row['cacheCreation1hTokens'])),
     thinkingTokens: num(row['thinkingTokens']),
   };
 }
 
 const eventParams = (e: RawEvent): SqlParam[] => [
   e.id, e.ts, e.modelId, e.surface, e.source, e.repo, e.branch, e.attribution, e.language,
-  e.requests, e.promptTokens, e.completionTokens, e.cacheReadTokens, e.cacheCreationTokens, e.thinkingTokens,
+  e.requests, e.promptTokens, e.completionTokens, e.cacheReadTokens, e.cacheCreationTokens, e.cacheCreation1hTokens ?? 0, e.thinkingTokens,
 ];
 
 // ── Store ─────────────────────────────────────────────────────────────────────
@@ -563,7 +567,7 @@ export class SqliteEventStore implements IUsageStore {
       }
       const upsert = this.db.prepare(ROLL_UPSERT_SQL);
       for (const r of rolled.values()) {
-        upsert.run(r.id, r.ts, r.modelId, r.surface, r.source, r.repo, r.attribution, r.requests, r.promptTokens, r.completionTokens, r.cacheReadTokens, r.cacheCreationTokens, r.thinkingTokens);
+        upsert.run(r.id, r.ts, r.modelId, r.surface, r.source, r.repo, r.attribution, r.requests, r.promptTokens, r.completionTokens, r.cacheReadTokens, r.cacheCreationTokens, r.cacheCreation1hTokens ?? 0, r.thinkingTokens);
       }
       const slice = `DELETE FROM events WHERE rowid IN (SELECT rowid FROM events WHERE ts < ? AND ${NOT_ROLLED} ORDER BY ts LIMIT ?)`;
       for (let removed = DELETE_SLICE_ROWS; removed === DELETE_SLICE_ROWS; ) {

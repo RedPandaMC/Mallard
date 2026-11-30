@@ -175,7 +175,7 @@ describe('SqliteEventStore', () => {
       await s.insert([...old, ...recent]);
       const left: string[] = [];
       for await (const c of s.exportRows()) left.push(...c.map((e) => e.id));
-      assert.deepEqual(left.sort(), ['new0', 'new1', 'new2', 'new3', 'roll:2026-03-01:gpt-4o:unattributed:chat:local']);
+      assert.deepEqual(left.sort(), ['new0', 'new1', 'new2', 'new3', `roll:${T('2026-03-01T10:00:00Z')}:gpt-4o:unattributed:chat:local`]); // the 15-minute bucket of the eight old rows
     });
   });
 

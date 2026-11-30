@@ -128,7 +128,7 @@ Mallard can stream usage events to a self-hosted server via webhook or MQTT — 
 
 **Mallard: Export Monthly Report** saves a standalone, printable HTML file. No external requests; prints to PDF from any browser.
 
-**Mallard: Export Usage Data** exports the raw event log as CSV or JSON, one row per event with timestamp, model, surface, source, credits, cost, tokens, repo, and branch.
+**Mallard: Export Usage Data** exports the raw event log as CSV or JSON, one row per event with timestamp, model, surface, source, credits, cost, tokens (including cache and 1-hour cache writes), repo, and branch.
 
 ## Automatic pricing
 

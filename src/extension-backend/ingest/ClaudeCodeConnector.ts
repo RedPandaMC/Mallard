@@ -7,6 +7,7 @@ import { Surface } from '../domain/types';
 import { mergeClaudeDuplicate } from '../store/eventRules';
 import { BaseFileConnector } from './BaseFileConnector';
 import type { IngestSink } from './BaseFileConnector';
+import { oneHourPart } from '../domain/groupEvents';
 import { AnyRecord, num, parseTimestamp } from './connectorUtils';
 import { needlePrefilter } from './ndjsonTail';
 import type { ConnectorCapabilities } from './LogConnector';
@@ -27,12 +28,17 @@ function hasToolUse(content: unknown): boolean {
   );
 }
 
+/** `v` when it is a plain object, else undefined. */
+function asRecord(v: unknown): AnyRecord | undefined {
+  return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as AnyRecord) : undefined;
+}
+
 export class ClaudeCodeConnector extends BaseFileConnector {
   readonly id = 'claude-code';
   readonly displayName = 'Claude Code';
 
   readonly capabilities: ConnectorCapabilities = {
-    tokenFields: ['promptTokens', 'completionTokens', 'cacheCreationTokens', 'cacheReadTokens', 'thinkingTokens'],
+    tokenFields: ['promptTokens', 'completionTokens', 'cacheCreationTokens', 'cacheCreation1hTokens', 'cacheReadTokens', 'thinkingTokens'],
     costCategories: ['input', 'output', 'cache_creation', 'cache_read', 'thinking'],
     supportsRepoAttribution: true,
     sources: ['ndjson'],
@@ -80,9 +86,16 @@ export class ClaudeCodeConnector extends BaseFileConnector {
 
     const prompt        = num(usage['input_tokens']  ?? usage['prompt_tokens']);
     const completion    = num(usage['output_tokens'] ?? usage['completion_tokens']);
-    const cacheCreation = num(usage['cache_creation_input_tokens']);
+    // Cache writes carry their lifetime: `cache_creation: { ephemeral_5m_input_tokens, ephemeral_1h_input_tokens }`
+    // splits the flat `cache_creation_input_tokens`, and the 1-hour part is billed at 2x the input rate (the
+    // 5-minute part at 1.25x). Without the object (older logs) every write is a default 5-minute one.
+    const split         = asRecord(usage['cache_creation']);
+    const written5m     = num(split?.['ephemeral_5m_input_tokens']);
+    const written1h     = num(split?.['ephemeral_1h_input_tokens']);
+    const cacheCreation = num(usage['cache_creation_input_tokens']) ?? (written5m !== undefined || written1h !== undefined ? (written5m ?? 0) + (written1h ?? 0) : undefined);
     const cacheRead     = num(usage['cache_read_input_tokens']);
-    const thinking      = num(usage['thinking_tokens'] ?? usage['output_thinking_tokens']);
+    // Reasoning tokens are part of `output_tokens`: Claude Code reports them in `output_tokens_details`.
+    const thinking      = num(usage['thinking_tokens'] ?? usage['output_thinking_tokens'] ?? asRecord(usage['output_tokens_details'])?.['thinking_tokens']);
     const ts            = parseTimestamp({ ...row, ...msg });
     if (ts === undefined) return null;
 
@@ -148,6 +161,7 @@ export class ClaudeCodeConnector extends BaseFileConnector {
       completionTokens: completion ?? null,
       cacheReadTokens: cacheRead ?? 0,
       cacheCreationTokens: cacheCreation ?? 0,
+      ...oneHourPart(Math.min(written1h ?? 0, cacheCreation ?? 0)),
       thinkingTokens: thinking ?? 0,
     };
   }

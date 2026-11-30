@@ -190,23 +190,45 @@ describe('priceUsage — Claude Code', () => {
       SNAPSHOT,
     );
     assert.equal(r.credits, 6);
+    // Thinking is part of the 500 output tokens: 400 plain output + 100 thinking, never 600.
     assert.deepEqual(r.costByCategory, {
       input: 2000 * SONNET_FEED,
-      output: 500 * 15e-6,
+      output: 400 * 15e-6,
       cache_creation: 1000 * 3.75e-6,
       cache_read: 4000 * 3e-7,
       thinking: 100 * 15e-6, // no dedicated reasoning rate: the output rate
     });
-    near(r.cost, 2000 * SONNET_FEED + 500 * 15e-6 + 1000 * 3.75e-6 + 4000 * 3e-7 + 100 * 15e-6);
+    near(r.cost, 2000 * SONNET_FEED + 500 * 15e-6 + 1000 * 3.75e-6 + 4000 * 3e-7);
   });
 
-  it('uses the dedicated thinking rate when the feed has one', () => {
+  it('thinking is a part of the output: the cost equals the same output without the split, and cannot exceed it', () => {
+    const plain = priceUsage(claude({ promptTokens: 10, completionTokens: 500 }), SNAPSHOT);
+    const split = priceUsage(claude({ promptTokens: 10, completionTokens: 500, thinkingTokens: 300 }), SNAPSHOT);
+    near(split.cost, plain.cost);
+    const clamped = priceUsage(claude({ promptTokens: 10, completionTokens: 100, thinkingTokens: 900 }), SNAPSHOT);
+    near(clamped.cost, priceUsage(claude({ promptTokens: 10, completionTokens: 100 }), SNAPSHOT).cost);
+  });
+
+  it('uses the dedicated thinking rate for the thinking part of the output when the feed has one', () => {
     const snapshot: PricingSnapshot = {
       ...SNAPSHOT,
       tokenPrices: { 'claude-sonnet-4.5': { input: 3e-6, output: 15e-6, thinking: 4e-6 } },
     };
-    const r = priceUsage(claude({ promptTokens: 10, completionTokens: 0, thinkingTokens: 100 }), snapshot);
+    const r = priceUsage(claude({ promptTokens: 10, completionTokens: 100, thinkingTokens: 100 }), snapshot);
     assert.deepEqual(r.costByCategory, { input: 10 * 3e-6, thinking: 100 * 4e-6 });
+  });
+
+  it('prices 1-hour cache writes at 2x the input rate and the rest at the feed cache-write rate', () => {
+    const base = { promptTokens: 0, completionTokens: 0, cacheCreationTokens: 1000 };
+    const fiveMinutes = priceUsage(claude(base), SNAPSHOT);
+    const oneHour = priceUsage(claude({ ...base, cacheCreation1hTokens: 1000 }), SNAPSHOT);
+    const mixed = priceUsage(claude({ ...base, cacheCreation1hTokens: 400 }), SNAPSHOT);
+    assert.equal(fiveMinutes.costByCategory!.cache_creation, 1000 * 3.75e-6);
+    assert.equal(oneHour.costByCategory!.cache_creation, 1000 * 2 * SONNET_FEED);
+    near(mixed.costByCategory!.cache_creation!, 600 * 3.75e-6 + 400 * 2 * SONNET_FEED);
+    assert.ok(oneHour.cost > fiveMinutes.cost, 'a 1-hour write is dearer than the default');
+    // More 1-hour tokens than writes cannot happen; it is capped, not priced twice.
+    near(priceUsage(claude({ ...base, cacheCreation1hTokens: 5000 }), SNAPSHOT).cost, oneHour.cost);
   });
 
   it('falls back to the bundled list prices when the feed has not loaded', () => {

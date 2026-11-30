@@ -46,7 +46,7 @@
   "models": [
     {
       "bundledCostPer1MEach": null,
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":2,"cache_read":2,"input":2,"output":8,"thinking":8},"total":22},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":2,"cache_read":2,"input":2,"thinking":8},"total":14},
       "model": "gpt-4.1",
       "multiplierDefaults": 0,
       "multiplierManifest": 0,
@@ -55,7 +55,7 @@
     },
     {
       "bundledCostPer1MEach": null,
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":2,"cache_read":2,"input":2,"output":8,"thinking":8},"total":22},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":2,"cache_read":2,"input":2,"thinking":8},"total":14},
       "model": "gpt-4.1-mini",
       "multiplierDefaults": 0,
       "multiplierManifest": 0,
@@ -64,7 +64,7 @@
     },
     {
       "bundledCostPer1MEach": null,
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":2.5,"cache_read":2.5,"input":2.5,"output":10,"thinking":10},"total":27.5},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":2.5,"cache_read":2.5,"input":2.5,"thinking":10},"total":17.5},
       "model": "gpt-4o",
       "multiplierDefaults": 0.33,
       "multiplierManifest": 0.33,
@@ -73,7 +73,7 @@
     },
     {
       "bundledCostPer1MEach": null,
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":2.5,"cache_read":2.5,"input":2.5,"output":10,"thinking":10},"total":27.5},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":2.5,"cache_read":2.5,"input":2.5,"thinking":10},"total":17.5},
       "model": "gpt-4o-mini",
       "multiplierDefaults": 0.33,
       "multiplierManifest": 0.33,
@@ -82,7 +82,7 @@
     },
     {
       "bundledCostPer1MEach": null,
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":0.25,"cache_read":0.25,"input":0.25,"output":2,"thinking":2},"total":4.75},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":0.25,"cache_read":0.25,"input":0.25,"thinking":2},"total":2.75},
       "model": "gpt-5-mini",
       "multiplierDefaults": 0.33,
       "multiplierManifest": 0.33,
@@ -93,7 +93,7 @@
     {"bundledCostPer1MEach":null,"feedCostPer1MEach":null,"model":"o3-mini","multiplierDefaults":0.33,"multiplierManifest":0.33,"normalized":"o3-mini","request":{"cost":0.0132,"credits":0.33}},
     {
       "bundledCostPer1MEach": null,
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":1.25,"cache_read":1.25,"input":1.25,"output":10,"thinking":10},"total":23.75},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":1.25,"cache_read":1.25,"input":1.25,"thinking":10},"total":13.75},
       "model": "gemini-2.5-pro",
       "multiplierDefaults": 1,
       "multiplierManifest": 1,
@@ -101,8 +101,8 @@
       "request": {"cost":0.04,"credits":1}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"output":15,"thinking":15},"total":37.05},
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"output":15,"thinking":15},"total":37.05},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"thinking":15},"total":22.05},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"thinking":15},"total":22.05},
       "model": "claude-sonnet-4-5-20250929",
       "multiplierDefaults": 6,
       "multiplierManifest": 6,
@@ -110,8 +110,8 @@
       "request": {"cost":0.24,"credits":6}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"output":15,"thinking":15},"total":37.05},
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"output":15,"thinking":15},"total":37.05},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"thinking":15},"total":22.05},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"thinking":15},"total":22.05},
       "model": "claude-sonnet-4.5",
       "multiplierDefaults": 6,
       "multiplierManifest": 6,
@@ -119,7 +119,7 @@
       "request": {"cost":0.24,"credits":6}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"output":15,"thinking":15},"total":37.05},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"thinking":15},"total":22.05},
       "feedCostPer1MEach": null,
       "model": "claude-sonnet-4-20250514",
       "multiplierDefaults": 1,
@@ -128,7 +128,7 @@
       "request": {"cost":0.04,"credits":1}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"output":15,"thinking":15},"total":37.05},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"thinking":15},"total":22.05},
       "feedCostPer1MEach": null,
       "model": "claude-3-5-sonnet-20241022",
       "multiplierDefaults": 1,
@@ -137,7 +137,7 @@
       "request": {"cost":0.04,"credits":1}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"output":15,"thinking":15},"total":37.05},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"thinking":15},"total":22.05},
       "feedCostPer1MEach": null,
       "model": "claude-3-7-sonnet-20250219",
       "multiplierDefaults": 1.25,
@@ -146,8 +146,8 @@
       "request": {"cost":0.05,"credits":1.25}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"output":25,"thinking":25},"total":61.75},
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"output":25,"thinking":25},"total":61.75},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"thinking":25},"total":36.75},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"thinking":25},"total":36.75},
       "model": "claude-opus-4-5-20251101",
       "multiplierDefaults": 15,
       "multiplierManifest": 15,
@@ -155,8 +155,8 @@
       "request": {"cost":0.6,"credits":15}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"output":25,"thinking":25},"total":61.75},
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"output":25,"thinking":25},"total":61.75},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"thinking":25},"total":36.75},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"thinking":25},"total":36.75},
       "model": "claude-opus-4.5",
       "multiplierDefaults": 15,
       "multiplierManifest": 15,
@@ -164,7 +164,7 @@
       "request": {"cost":0.6,"credits":15}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":18.75,"cache_read":1.5,"input":15,"output":75,"thinking":75},"total":185.25},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":18.75,"cache_read":1.5,"input":15,"thinking":75},"total":110.25},
       "feedCostPer1MEach": null,
       "model": "claude-opus-4-1-20250805",
       "multiplierDefaults": 10,
@@ -173,8 +173,8 @@
       "request": {"cost":0.4,"credits":10}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":1.25,"cache_read":0.1,"input":1,"output":5,"thinking":5},"total":12.35},
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":1,"cache_read":1,"input":1,"output":5,"thinking":5},"total":13},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":1.25,"cache_read":0.1,"input":1,"thinking":5},"total":7.35},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":1,"cache_read":1,"input":1,"thinking":5},"total":8},
       "model": "claude-haiku-4-5-20251001",
       "multiplierDefaults": 0.33,
       "multiplierManifest": 0.33,
@@ -182,7 +182,7 @@
       "request": {"cost":0.0132,"credits":0.33}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":1,"cache_read":0.08,"input":0.8,"output":4,"thinking":4},"total":9.88},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":1,"cache_read":0.08,"input":0.8,"thinking":4},"total":5.88},
       "feedCostPer1MEach": null,
       "model": "claude-3-5-haiku-20241022",
       "multiplierDefaults": 0.33,
@@ -191,8 +191,8 @@
       "request": {"cost":0.0132,"credits":0.33}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"output":15,"thinking":15},"total":37.05},
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"output":15,"thinking":15},"total":37.05},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"thinking":15},"total":22.05},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":3.75,"cache_read":0.3,"input":3,"thinking":15},"total":22.05},
       "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
       "multiplierDefaults": 6,
       "multiplierManifest": 6,
@@ -200,8 +200,8 @@
       "request": {"cost":0.24,"credits":6}
     },
     {
-      "bundledCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"output":25,"thinking":25},"total":61.75},
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"output":25,"thinking":25},"total":61.75},
+      "bundledCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"thinking":25},"total":36.75},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":6.25,"cache_read":0.5,"input":5,"thinking":25},"total":36.75},
       "model": "anthropic/claude-opus-4.5",
       "multiplierDefaults": 15,
       "multiplierManifest": 15,
@@ -213,7 +213,7 @@
     {"bundledCostPer1MEach":null,"feedCostPer1MEach":null,"model":"","multiplierDefaults":1,"multiplierManifest":1.5,"normalized":"","request":{"cost":0.06,"credits":1.5}},
     {
       "bundledCostPer1MEach": null,
-      "feedCostPer1MEach": {"byCategory":{"cache_creation":2.5,"cache_read":2.5,"input":2.5,"output":10,"thinking":10},"total":27.5},
+      "feedCostPer1MEach": {"byCategory":{"cache_creation":2.5,"cache_read":2.5,"input":2.5,"thinking":10},"total":17.5},
       "model": "GPT-4O",
       "multiplierDefaults": 0.33,
       "multiplierManifest": 0.33,

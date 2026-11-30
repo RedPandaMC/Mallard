@@ -18,7 +18,7 @@ export type ExportFormat = 'csv' | 'json';
 export const EXPORT_COLUMNS = [
   'id', 'ts', 'modelId', 'surface', 'source', 'credits', 'cost', 'promptTokens', 'completionTokens', 'estimated',
   'repo', 'costByCategory', 'branch', 'attribution', 'language',
-  'requests', 'cacheReadTokens', 'cacheCreationTokens', 'thinkingTokens',
+  'requests', 'cacheReadTokens', 'cacheCreationTokens', 'thinkingTokens', 'cacheCreation1hTokens',
 ] as const;
 
 type Cell = string | number | boolean | null;
@@ -46,6 +46,7 @@ function toRow(e: RawEvent, price: ReturnType<typeof createPricer>): ExportRow {
     cacheReadTokens: e.cacheReadTokens,
     cacheCreationTokens: e.cacheCreationTokens,
     thinkingTokens: e.thinkingTokens,
+    cacheCreation1hTokens: e.cacheCreation1hTokens ?? 0,
   };
 }
 

@@ -55,7 +55,14 @@ export interface RawEvent {
   /** null when the source did not report completion tokens. */
   completionTokens: number | null;
   cacheReadTokens: number;
+  /** All cache-write tokens, whatever their lifetime. */
   cacheCreationTokens: number;
+  /**
+   * The part of `cacheCreationTokens` written with the 1-hour cache lifetime, which Anthropic bills at 2x the
+   * input rate instead of the 1.25x of the default 5 minutes. Absent means none (rows from before it was recorded).
+   */
+  cacheCreation1hTokens?: number;
+  /** Reasoning tokens: a PART of `completionTokens` (both the Anthropic and OpenAI APIs count them in the output), not extra. */
   thinkingTokens: number;
 }
 
@@ -85,6 +92,8 @@ export interface AggregateGroup {
   completionTokens: number;
   cacheReadTokens: number;
   cacheCreationTokens: number;
+  /** Sum of the rows' `cacheCreation1hTokens`; absent means 0. */
+  cacheCreation1hTokens?: number;
   thinkingTokens: number;
 }
 

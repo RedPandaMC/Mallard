@@ -10,6 +10,8 @@ GitHub publishes no machine-readable table of premium-request multipliers, so th
 
 Exact costs for Claude Code (and any model with a published token price) come from a sheet of USD per token, one entry per model: `input`, `output`, and where the model has them `cacheRead`, `cacheWrite` and `thinking`. Only the model families Mallard tracks are kept (Claude, GPT, o-series, Gemini, Llama, Mistral, Raptor, MAI-Code).
 
+Claude cache writes come in two lifetimes: the default 5-minute write is billed at 1.25x the input price (`cacheWrite`), the 1-hour write at 2x the input price. Mallard reads the split from `cache_creation` in the Claude Code log and stores the 1-hour part as `cacheCreation1hTokens`; logs without the split price every write at the 5-minute rate. Thinking tokens are part of the output tokens, so they are priced at the output rate (or the `thinking` price where a model has one) and never added on top.
+
 ### Where the prices come from
 
 Two **keyless public sources**, tried in this order:

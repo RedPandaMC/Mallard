@@ -250,9 +250,14 @@ function resolveTokenPrice(
 
 export interface TokenUsage {
   prompt?: number;
+  /** Output tokens, thinking included. */
   completion?: number;
+  /** All cache-write tokens. */
   cacheCreation?: number;
+  /** The part of `cacheCreation` written with the 1-hour lifetime (2x the input rate; the rest is the 1.25x default). */
+  cacheCreation1h?: number;
   cacheRead?: number;
+  /** The part of `completion` that was reasoning: priced at the reasoning rate, never on top of the output. */
   thinking?: number;
 }
 
@@ -289,13 +294,19 @@ function costAtPrice(p: ModelTokenPrice | undefined, usage: TokenUsage): TokenCo
 
   const cacheRead = p.cacheRead ?? p.input;
   const cacheWrite = p.cacheWrite ?? p.input;
-  const thinking = p.thinking ?? p.output;
+  const cacheWrite1h = p.input * 2;
+  const thinkingRate = p.thinking ?? p.output;
   const byCategory: TokenCost['byCategory'] = {};
   if (usage.prompt) byCategory.input = usage.prompt * p.input;
-  if (usage.completion) byCategory.output = usage.completion * p.output;
-  if (usage.cacheCreation) byCategory.cache_creation = usage.cacheCreation * cacheWrite;
+  // Thinking is part of the output: split the output cost between the two, never add a second charge.
+  const completion = usage.completion ?? 0;
+  const thinking = Math.min(usage.thinking ?? 0, completion);
+  if (completion - thinking > 0) byCategory.output = (completion - thinking) * p.output;
+  if (thinking > 0) byCategory.thinking = thinking * thinkingRate;
+  const written = usage.cacheCreation ?? 0;
+  const writtenOneHour = Math.min(usage.cacheCreation1h ?? 0, written);
+  if (written > 0) byCategory.cache_creation = (written - writtenOneHour) * cacheWrite + writtenOneHour * cacheWrite1h;
   if (usage.cacheRead) byCategory.cache_read = usage.cacheRead * cacheRead;
-  if (usage.thinking) byCategory.thinking = usage.thinking * thinking;
 
   const total = Object.values(byCategory).reduce((a, v) => a + v, 0);
   if (total <= 0) return undefined;
@@ -339,6 +350,8 @@ export interface PricedUsage {
   completionTokens: number | null;
   cacheReadTokens: number;
   cacheCreationTokens: number;
+  /** The 1-hour part of `cacheCreationTokens` (absent: none). */
+  cacheCreation1hTokens?: number;
   thinkingTokens: number;
 }
 
@@ -421,6 +434,7 @@ export function createPricer(snapshot: PricingSnapshot): (u: PricedUsage) => Usa
         prompt: u.promptTokens ?? 0,
         completion: u.completionTokens ?? 0,
         cacheCreation: u.cacheCreationTokens,
+        cacheCreation1h: u.cacheCreation1hTokens ?? 0,
         cacheRead: u.cacheReadTokens,
         thinking: u.thinkingTokens,
       };

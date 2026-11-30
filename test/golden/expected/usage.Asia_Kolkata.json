@@ -107,17 +107,17 @@
     "authStatus": "signed-out",
     "budget": {"includedCredits":300,"monthly":100,"pace":"under","percentOfBudget":0.00018495,"percentOfIncluded":0.1,"projectedOverage":null,"usedCost":0.018495,"usedCredits":30},
     "byLanguage": [
-      {"cost":0.2437101,"credits":186,"key":"unknown","tokens":42438},
+      {"cost":0.2383101,"credits":186,"key":"unknown","tokens":42438},
       {"cost":0.001404,"credits":6,"key":"typescript","tokens":280}
     ],
     "byRepo": [
-      {"cost":0.1120986,"credits":84,"heuristicShare":0,"key":"alpha","tokens":18667},
+      {"cost":0.1066986,"credits":84,"heuristicShare":0,"key":"alpha","tokens":18667},
       {"cost":0.1233765,"credits":84,"heuristicShare":0,"key":"beta","tokens":22169},
       {"cost":0.008235,"credits":18,"heuristicShare":0,"key":"unattributed","tokens":1602},
       {"cost":0.001404,"credits":6,"heuristicShare":1,"key":"ide-repo","tokens":280}
     ],
     "chartData": {
-      "categoryBreakdown": {"available":true,"categories":["input","output","thinking","cache_creation","cache_read"],"costs":[0.095154,0.165,0.006,0.002385,0.00381]},
+      "categoryBreakdown": {"available":true,"categories":["input","output","thinking","cache_creation","cache_read"],"costs":[0.095154,0.159,0.006,0.002385,0.00381]},
       "categoryTrend": {
         "available": true,
         "dates": ["10-04","10-05","10-06","10-07","10-08","10-09","10-10","10-11","10-12","10-13","10-14","10-15","10-16","10-17","10-18","10-19","10-20","10-21","10-22","10-23","10-24","10-25","10-26","10-27","10-28","10-29","10-30","10-31","11-01","11-02"],
@@ -193,7 +193,7 @@
         "max": 30
       },
       "hourlyTimeline": {"hours":[6,0,0,0,0,6,0,0,0,6,12,12,0,12,24,42,18,0,0,12,18,12,12,0],"peakHour":15},
-      "modelBreakdown": {"cheapestEquivalentCosts":[0.0134812755],"costs":[0.2451141],"credits":[192],"labels":["claude-sonnet-4-5-20250929"],"tokens":[42718]},
+      "modelBreakdown": {"cheapestEquivalentCosts":[0.0131842755],"costs":[0.2397141],"credits":[192],"labels":["claude-sonnet-4-5-20250929"],"tokens":[42718]},
       "tokensDaily": {"dates":["10-04","10-05","10-06","10-07","10-08","10-09","10-10","10-11","10-12","10-13","10-14","10-15","10-16","10-17","10-18","10-19","10-20","10-21","10-22","10-23","10-24","10-25","10-26","10-27","10-28","10-29","10-30","10-31","11-01","11-02"],"events":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,1,1,0,1,1,0,1,1,0,1,1,0,5],"tokens":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,480,1050,0,1620,2190,0,2760,3330,0,3900,4470,0,5040,5610,0,3482]},
       "weekdayBreakdown": {"peak":0,"peakWeekday":0,"totals":[48,42,12,24,12,12,42]}
     },
@@ -214,7 +214,7 @@
     "source": "mixed",
     "status": {"kind":"ok"},
     "today": {"cost":0.018495,"credits":30,"tokens":3482},
-    "topModels": [{"cost":0.2451141,"credits":192,"key":"claude-sonnet-4-5-20250929","tokens":42718}],
+    "topModels": [{"cost":0.2397141,"credits":192,"key":"claude-sonnet-4-5-20250929","tokens":42718}],
     "totalEventCount": 32
   },
   "main/none": {
@@ -225,7 +225,7 @@
     "authStatus": "signed-out",
     "budget": {"includedCredits":300,"monthly":100,"pace":"under","percentOfBudget":0.0011679855,"percentOfIncluded":0.2854666667,"projectedOverage":null,"usedCost":0.11679855,"usedCredits":85.64},
     "byLanguage": [
-      {"cost":1.709989,"credits":553.04,"key":"unknown","tokens":218510},
+      {"cost":1.701614,"credits":553.04,"key":"unknown","tokens":218510},
       {"cost":0.01048,"credits":27,"key":"typescript","tokens":2022},
       {"cost":0.0013,"credits":0.33,"key":"python","tokens":2400},
       {"cost":0.00027,"credits":0.33,"key":"rust","tokens":72},
@@ -234,11 +234,11 @@
     "byRepo": [
       {"cost":0.542789,"credits":230.47,"heuristicShare":0,"key":"beta","tokens":70342},
       {"cost":0.848353,"credits":187.03,"heuristicShare":0,"key":"unattributed","tokens":82015},
-      {"cost":0.324687,"credits":151.2,"heuristicShare":0,"key":"alpha","tokens":69417},
+      {"cost":0.316312,"credits":151.2,"heuristicShare":0,"key":"alpha","tokens":69417},
       {"cost":0.00689,"credits":12,"heuristicShare":1,"key":"ide-repo","tokens":1450}
     ],
     "chartData": {
-      "categoryBreakdown": {"available":true,"categories":["input","output","thinking","cache_creation","cache_read"],"costs":[0.6662173092,0.7187766908,0.009,0.021161,0.054364]},
+      "categoryBreakdown": {"available":true,"categories":["input","output","thinking","cache_creation","cache_read"],"costs":[0.6662173092,0.7107766908,0.008,0.021786,0.054364]},
       "categoryTrend": {
         "available": true,
         "dates": ["10-04","10-05","10-06","10-07","10-08","10-09","10-10","10-11","10-12","10-13","10-14","10-15","10-16","10-17","10-18","10-19","10-20","10-21","10-22","10-23","10-24","10-25","10-26","10-27","10-28","10-29","10-30","10-31","11-01","11-02"],
@@ -336,7 +336,7 @@
         "max": 52.65
       },
       "hourlyTimeline": {"hours":[6,33.64,0,0,0,21.33,0,0,0,6.33,12.66,33.33,0,12.99,81.81,154.63,43.47,16.83,15.31,17.73,50.32,44.66,29.33,0.33],"peakHour":15},
-      "modelBreakdown": {"cheapestEquivalentCosts":[0.014979195,0.00562166,0.00238876,0.01899645,0.002437875,0.0503175,0.012923625,0.071407],"costs":[0.272349,0.25553,0.10858,0.34539,0.073875,0.0503175,0.0391625,0.071407],"credits":[192,180,90,60,10,7.59,7,6.27],"labels":["claude-sonnet-4-5-20250929","claude-opus-4-5-20251101","claude-opus-4.5","claude-sonnet-4.5","claude-opus-4-1-20250805","gpt-4o","gemini-2.5-pro","claude-haiku-4-5-20251001"],"tokens":[42718,23550,11868,19490,2300,8730,11870,27163]},
+      "modelBreakdown": {"cheapestEquivalentCosts":[0.014649195,0.00556941,0.00238876,0.01899645,0.002437875,0.0503175,0.012923625,0.071407],"costs":[0.266349,0.253155,0.10858,0.34539,0.073875,0.0503175,0.0391625,0.071407],"credits":[192,180,90,60,10,7.59,7,6.27],"labels":["claude-sonnet-4-5-20250929","claude-opus-4-5-20251101","claude-opus-4.5","claude-sonnet-4.5","claude-opus-4-1-20250805","gpt-4o","gemini-2.5-pro","claude-haiku-4-5-20251001"],"tokens":[42718,23550,11868,19490,2300,8730,11870,27163]},
       "tokensDaily": {"dates":["10-04","10-05","10-06","10-07","10-08","10-09","10-10","10-11","10-12","10-13","10-14","10-15","10-16","10-17","10-18","10-19","10-20","10-21","10-22","10-23","10-24","10-25","10-26","10-27","10-28","10-29","10-30","10-31","11-01","11-02"],"events":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,4,4,4,5,4,4,4,5,4,4,4,7,4,9,13],"tokens":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1928,2920,3912,4904,6836,7004,7996,8988,11442,11088,12080,13072,17298,15172,17654,9938]},
       "weekdayBreakdown": {"peak":1,"peakWeekday":1,"totals":[125.3,132.63,64.3,64.14,62.31,47.24,84.78]}
     },
@@ -399,8 +399,8 @@
     "status": {"kind":"ok"},
     "today": {"cost":0.046805,"credits":52.65,"tokens":9938},
     "topModels": [
-      {"cost":0.272349,"credits":192,"key":"claude-sonnet-4-5-20250929","tokens":42718},
-      {"cost":0.25553,"credits":180,"key":"claude-opus-4-5-20251101","tokens":23550},
+      {"cost":0.266349,"credits":192,"key":"claude-sonnet-4-5-20250929","tokens":42718},
+      {"cost":0.253155,"credits":180,"key":"claude-opus-4-5-20251101","tokens":23550},
       {"cost":0.10858,"credits":90,"key":"claude-opus-4.5","tokens":11868},
       {"cost":0.34539,"credits":60,"key":"claude-sonnet-4.5","tokens":19490},
       {"cost":0.073875,"credits":10,"key":"claude-opus-4-1-20250805","tokens":2300},

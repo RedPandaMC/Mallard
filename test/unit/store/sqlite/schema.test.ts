@@ -27,12 +27,12 @@ describe('sqlite/schema', () => {
   const names = (db: Db, type: string): string[] =>
     db.rows('SELECT name FROM sqlite_master WHERE type = ? AND name NOT LIKE ? ORDER BY name', type, 'sqlite_%').map((r) => String(r['name']));
 
-  it('version 1 is the events/meta/ingest_state schema with its indexes', async () => {
-    assert.equal(SCHEMA_VERSION, 1);
+  it('version 2 is the events/meta/ingest_state schema with its indexes', async () => {
+    assert.equal(SCHEMA_VERSION, 2);
     const db = open(':memory:');
     assert.equal(readUserVersion(db), 0);
     await migrate(db);
-    assert.equal(readUserVersion(db), 1);
+    assert.equal(readUserVersion(db), 2);
     assert.deepEqual(names(db, 'table'), ['events', 'ingest_state', 'meta']);
     assert.deepEqual(names(db, 'index'), ['events_model', 'events_repo', 'events_ts']);
     const cols = (t: string): string[] =>
@@ -42,9 +42,21 @@ describe('sqlite/schema', () => {
       'repo TEXT', 'branch TEXT', 'attribution TEXT', 'language TEXT', 'requests INTEGER NOT NULL DEFAULT 1',
       'promptTokens INTEGER', 'completionTokens INTEGER', 'cacheReadTokens INTEGER NOT NULL DEFAULT 0',
       'cacheCreationTokens INTEGER NOT NULL DEFAULT 0', 'thinkingTokens INTEGER NOT NULL DEFAULT 0',
+      'cacheCreation1hTokens INTEGER NOT NULL DEFAULT 0',
     ]);
     assert.deepEqual(cols('meta'), ['key TEXT PK', 'value TEXT']);
     assert.deepEqual(cols('ingest_state'), ['file TEXT PK', 'size INTEGER', 'mtimeMs INTEGER', 'byteOffset INTEGER', 'headHash TEXT']);
+  });
+
+  it('a version 1 database upgrades in place: its rows stay and the 1-hour cache column starts at 0', async () => {
+    const db = open(path.join(dir, 'v1.sqlite'));
+    await migrate(db, [MIGRATIONS[0]!]);
+    assert.equal(readUserVersion(db), 1);
+    db.exec("INSERT INTO events (id, ts, modelId, surface, source, cacheCreationTokens) VALUES ('old', 5, 'm', 'chat', 'claude-code', 300)");
+    await migrate(db);
+    assert.equal(readUserVersion(db), 2);
+    const row = db.get("SELECT cacheCreationTokens, cacheCreation1hTokens FROM events WHERE id = 'old'")!;
+    assert.deepEqual([row['cacheCreationTokens'], row['cacheCreation1hTokens']], [300, 0]);
   });
 
   it('an up-to-date database is recognised without the write lock', async () => {
@@ -65,9 +77,9 @@ describe('sqlite/schema', () => {
     db.exec("INSERT INTO meta VALUES ('keep', 'me'); PRAGMA user_version = 7");
     await assert.rejects(migrate(db), (e: unknown) => {
       assert.ok(e instanceof SchemaTooNewError);
-      assert.deepEqual([e.found, e.supported, e.name], [7, 1, 'SchemaTooNewError']);
+      assert.deepEqual([e.found, e.supported, e.name], [7, SCHEMA_VERSION, 'SchemaTooNewError']);
       assert.match(e.message, /schema version 7/);
-      assert.match(e.message, /only understands up to 1/);
+      assert.ok(e.message.includes(`only understands up to ${SCHEMA_VERSION}`), e.message);
       assert.match(e.message, /left untouched/);
       return true;
     });
@@ -121,8 +133,8 @@ describe('sqlite/schema', () => {
     const second = open(file, {
       sleep: async () => {
         if (++sleeps === 1) {
-          holder.exec(MIGRATIONS[0]!.sql);
-          holder.exec('PRAGMA user_version = 1; COMMIT');
+          for (const migration of MIGRATIONS) holder.exec(migration.sql);
+          holder.exec(`PRAGMA user_version = ${SCHEMA_VERSION}; COMMIT`);
         }
       },
       random: () => 0,
@@ -130,7 +142,7 @@ describe('sqlite/schema', () => {
     holder.exec('BEGIN IMMEDIATE');
     await migrate(second);
     assert.equal(sleeps, 1);
-    assert.equal(readUserVersion(second), 1);
+    assert.equal(readUserVersion(second), SCHEMA_VERSION);
     assert.deepEqual(names(second, 'table'), ['events', 'ingest_state', 'meta']);
   });
 

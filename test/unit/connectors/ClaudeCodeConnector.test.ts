@@ -183,6 +183,43 @@ describe('ClaudeCodeConnector.mapRow()', () => {
     assert.ok(!('credits' in result!) && !('cost' in result!) && !('costByCategory' in result!) && !('estimated' in result!));
   });
 
+  describe('the usage shape current Claude Code writes', () => {
+    const usageLine = (usage: Record<string, unknown>) => makeLine({ message: { model: 'claude-sonnet-4', usage } });
+    // Taken from a real session log: the cache write carries its lifetime and the thinking tokens sit in output_tokens_details.
+    const real = {
+      input_tokens: 2, cache_creation_input_tokens: 24951, cache_read_input_tokens: 59898, output_tokens: 338,
+      output_tokens_details: { thinking_tokens: 121 },
+      cache_creation: { ephemeral_1h_input_tokens: 24951, ephemeral_5m_input_tokens: 0 },
+    };
+
+    it('records the 1-hour part of the cache write, and the thinking part of the output', () => {
+      const row = makeConnector().mapRow(usageLine(real), makeCtx())!;
+      assert.equal(row.cacheCreationTokens, 24951);
+      assert.equal(row.cacheCreation1hTokens, 24951);
+      assert.equal(row.completionTokens, 338, 'the output stays whole: thinking is a part of it');
+      assert.equal(row.thinkingTokens, 121);
+    });
+
+    it('splits a mixed write, takes the total from the object when the flat field is missing, and caps the 1-hour part at the total', () => {
+      const mixed = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 500, cache_creation: { ephemeral_5m_input_tokens: 100, ephemeral_1h_input_tokens: 400 } };
+      const a = makeConnector().mapRow(usageLine(mixed), makeCtx())!;
+      assert.deepEqual([a.cacheCreationTokens, a.cacheCreation1hTokens], [500, 400]);
+      const objectOnly = { input_tokens: 1, output_tokens: 1, cache_creation: { ephemeral_5m_input_tokens: 100, ephemeral_1h_input_tokens: 400 } };
+      const b = makeConnector().mapRow(usageLine(objectOnly), makeCtx())!;
+      assert.deepEqual([b.cacheCreationTokens, b.cacheCreation1hTokens], [500, 400]);
+      const capped = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 50, cache_creation: { ephemeral_1h_input_tokens: 400 } };
+      assert.equal(makeConnector().mapRow(usageLine(capped), makeCtx())!.cacheCreation1hTokens, 50);
+    });
+
+    it('without the lifetime object (older logs) the field is absent: every write is a default 5-minute one', () => {
+      const row = makeConnector().mapRow(usageLine({ input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 500 }), makeCtx())!;
+      assert.equal(row.cacheCreationTokens, 500);
+      assert.ok(!('cacheCreation1hTokens' in row));
+      const junk = makeConnector().mapRow(usageLine({ input_tokens: 1, output_tokens: 1, cache_creation: ['x'], output_tokens_details: 'x' }), makeCtx())!;
+      assert.deepEqual([junk.cacheCreationTokens, junk.thinkingTokens], [0, 0]);
+    });
+  });
+
   it('gives two same-session/model/ms turns distinct ids via uuid', () => {
     const connector = makeConnector();
     const sessionId = 'abcd1234-0000-0000-0000-000000000000';

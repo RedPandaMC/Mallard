@@ -115,14 +115,21 @@ describe('priceTokens — exact per-token costing', () => {
     assert.ok(Math.abs(r.total - sum) < 1e-12);
   });
 
-  it('thinking tokens use the dedicated reasoning rate when present', () => {
-    const r = priceTokens('thinker-1', { thinking: 1000 }, prices)!;
+  it('thinking tokens, a part of the output, use the dedicated reasoning rate when present', () => {
+    const r = priceTokens('thinker-1', { completion: 1000, thinking: 1000 }, prices)!;
     assert.ok(Math.abs(r.byCategory.thinking! - 0.002) < 1e-12);
+    assert.equal(r.byCategory.output, undefined, 'all of the output was thinking');
   });
 
-  it('thinking tokens fall back to the output rate otherwise', () => {
-    const r = priceTokens('gpt-4o', { completion: 100, thinking: 100 }, prices)!;
-    assert.ok(Math.abs(r.byCategory.thinking! - r.byCategory.output!) < 1e-12);
+  it('thinking tokens fall back to the output rate otherwise, and are never charged on top of the output', () => {
+    const r = priceTokens('gpt-4o', { completion: 200, thinking: 100 }, prices)!;
+    assert.ok(Math.abs(r.byCategory.thinking! - r.byCategory.output!) < 1e-12, 'each is half of the 200 output tokens');
+    assert.ok(Math.abs(r.total - 200 * 10e-6) < 1e-12, 'the total is the output price of 200 tokens');
+  });
+
+  it('1-hour cache writes cost 2x the input rate', () => {
+    const r = priceTokens('gpt-4o', { cacheCreation: 100, cacheCreation1h: 100 }, prices)!;
+    assert.ok(Math.abs(r.byCategory.cache_creation! - 100 * 2 * 2.5e-6) < 1e-12);
   });
 
   it('cache rates fall back to the input rate when the feed has none', () => {

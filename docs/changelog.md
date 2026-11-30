@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- **Cost accuracy for Claude Code.** Cache writes with the 1-hour lifetime (`cache_creation.ephemeral_1h_input_tokens`)
+  are priced at 2x the input rate instead of 1.25x; they are stored in a new `cacheCreation1hTokens` column (the
+  database upgrades in place, schema version 2) and added to the export. Thinking tokens (`output_tokens_details.thinking_tokens`)
+  are read as the part of the output they are and are no longer charged a second time on top of it.
+- **Compacted history keeps its hour.** Old usage is rolled up per 15 minutes instead of per day, so the
+  "Usage by hour" and weekday views no longer pile every old request at midnight.
 - **A false "Spending fast" alert on every fresh start.** The velocity alert fitted a
   line through "today's credits" at each refresh, so a first import (0 to 270 credits
   in seconds) read as millions of credits per hour. The rate now comes from the credits

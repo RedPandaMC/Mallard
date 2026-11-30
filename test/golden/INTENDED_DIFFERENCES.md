@@ -50,7 +50,8 @@ Recorded names: `events` (mapped events, persisted rows, per-pass report), `snap
 - **After:** the split of a rolled row is computed once from the rolled token totals.
 - **Compare instead:** `cost` exactly; `costByCategory` per category within the spread between "sum of per-event splits" and "split of the sums" (only rows that merge events with different token ratios differ).
 
-### D5 Rolled-up rows land in hour 0 (and now carry no branch/language)
+### D5 (retired) Rolled-up rows land in hour 0 (and now carry no branch/language)
+- **Update:** rollups are now per 15-minute UTC bucket (`roll:<bucketStart>:...`), so hourly, weekday and daily views of compacted history equal the uncompacted ones. The text below records the original quirk; branch/language still roll away.
 - **Today:** a rolled row has `ts` = local midnight, so every rolled credit shows up in `hourly[0]` (`compaction.*.snapshots[0].data.hourly`: 245.8 of 573.7 credits at hour 0 in UTC) and `weekday`/`daily` use that midnight. Rolled rows drop `branch` and `language`; zero-token days store `promptTokens: 0` rather than `null`.
 - **After:** the same quirk is acceptable (rollups per local day), including the dropped branch/language and 0-vs-null token columns. If rollups gain an hour or keep branch, the hourly and branch goldens change accordingly.
 - **Compare instead:** daily totals (`daily`, `totals`, `models`, `repos`, `sankey`) exactly; `hourly` only for non-rolled days.
@@ -193,7 +194,7 @@ None are fixed in Phase 1a. Where the new stack fixes one, the matching D entry 
 - **B10 (fixed, D8/D19) Built-in budget alert keys use the month index only** (`budget-80-0`), which collides across years; masked today only by the 24 h pruning and in-memory cooldowns (D8).
 - **B11 (fixed, D8/D19) Same-session cooldowns reset on reload**: a window reload re-fires every active built-in and rule alert (cooldowns are in memory only).
 - **B13 (fixed after the cutover) The "cheapest equivalent" ghost bar in By Model was off by orders of magnitude.** It was `tokens x cheapest multiplier x price per credit`, which applies a per-request multiplier once per token: $507 beside a real cost of $0.25. The bar is now the model's own cost scaled by the cheapest-to-own multiplier (never above the real cost). Only `chartData.modelBreakdown.cheapestEquivalentCosts` changed in the recorded `usage` snapshots; `buildChartData` and `buildModelBreakdownData` lost their now-unused `pricePerCredit` parameter.
-- **B12 Claude `thinking` tokens are priced on top of `output_tokens`** (`msg_m05`: 400 thinking at the output rate, 0.0183 total). If Anthropic's `output_tokens` already includes thinking, cost is overstated; the log format carries no `thinking_tokens` field today, so this only matters if a log writes both.
+- **B12 (fixed) Claude `thinking` tokens are priced on top of `output_tokens`** — thinking is now clamped to the output and priced inside it, read from `output_tokens_details.thinking_tokens`; 1-hour cache writes are also priced at 2x input (`cacheCreation1hTokens`, schema v2). Original note: (`msg_m05`: 400 thinking at the output rate, 0.0183 total). If Anthropic's `output_tokens` already includes thinking, cost is overstated; the log format carries no `thinking_tokens` field today, so this only matters if a log writes both.
 
 ## Environment notes
 

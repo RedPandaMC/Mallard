@@ -50,12 +50,12 @@ describe('"Export usage data" (CSV and JSON)', () => {
     return store;
   }
 
-  it('keeps the original columns in their order, then adds requests and the three token counts', () => {
+  it('keeps the original columns in their order, then adds requests, the token counts and the 1-hour cache-write part', () => {
     assert.deepEqual([...EXPORT_COLUMNS].slice(0, 15), [
       'id', 'ts', 'modelId', 'surface', 'source', 'credits', 'cost', 'promptTokens', 'completionTokens', 'estimated',
       'repo', 'costByCategory', 'branch', 'attribution', 'language',
     ]);
-    assert.deepEqual([...EXPORT_COLUMNS].slice(15), ['requests', 'cacheReadTokens', 'cacheCreationTokens', 'thinkingTokens']);
+    assert.deepEqual([...EXPORT_COLUMNS].slice(15), ['requests', 'cacheReadTokens', 'cacheCreationTokens', 'thinkingTokens', 'cacheCreation1hTokens']);
     assert.equal(csvHeader(), `${EXPORT_COLUMNS.join(',')}\n`);
   });
 

@@ -453,14 +453,48 @@ export function storeContract(name: string, make: StoreFactory): void {
         for (let d = 6; d >= 1; d--) for (const h of [3, 9]) rows.push(ev({ id: `d${d}h${h}`, ts: dayStartOffset(NOW, -d) + h * 3_600_000, repo: `r${d}` }));
         for (const h of [1, 2, 3]) rows.push(ev({ id: `today${h}`, ts: today + h * 3_600_000 }));
         // 15 raw rows, cap 5: the oldest ten (five whole days) roll up; the insert that crossed the cap already did it.
+        // Each rolled row is a 15-minute bucket, and the two hours of a day are different buckets.
         await store.insert(rows);
         const left = (await exported(store)).filter((e) => !e.id.startsWith('roll:')).map((e) => e.id).sort();
         assert.deepEqual(left, ['d1h3', 'd1h9', 'today1', 'today2', 'today3']);
-        assert.equal((await exported(store)).filter((e) => e.id.startsWith('roll:')).length, 5);
+        assert.equal((await exported(store)).filter((e) => e.id.startsWith('roll:')).length, 10);
         // Everything within today: nothing can be rolled to meet the cap.
         const s2 = await open({ now: () => NOW, retentionDays: 3650, maxRawEvents: 2 });
         await s2.insert([1, 2, 3, 4].map((h) => ev({ id: `t${h}`, ts: today + h * 3_600_000 })));
         assert.equal(await s2.countEvents(), 4);
+      });
+
+      it('rolled history keeps its hours: usage at 03:07 and 15:40 reads back from those buckets, not piled at one time of day', async () => {
+        const NOW = T('2026-11-02T09:30:00Z');
+        await open({ now: () => NOW, retentionDays: 30 });
+        const day = T('2026-01-10T00:00:00Z');
+        await store.insert([
+          ev({ id: 'early', ts: day + 3 * 3_600_000 + 7 * 60_000 }),
+          ev({ id: 'early2', ts: day + 3 * 3_600_000 + 12 * 60_000 }),
+          ev({ id: 'late', ts: day + 15 * 3_600_000 + 40 * 60_000, requests: 2 }),
+        ]);
+        await store.compact();
+        assert.ok((await exported(store)).every((r) => r.id.startsWith('roll:')), 'everything was rolled');
+        const groups = await store.aggregate({}, { fromMs: day, toMs: day + 24 * 3_600_000 });
+        assert.deepEqual(groups.map((g) => [g.bucketStartMs - day, g.requests]), [[3 * 3_600_000, 2], [15 * 3_600_000 + 30 * 60_000, 2]]);
+      });
+
+      it('keeps the 1-hour cache-write part: stored, summed by aggregate, raised by a later line, and carried through a rollup', async () => {
+        const NOW = T('2026-11-02T09:30:00Z');
+        await open({ now: () => NOW, retentionDays: 30 });
+        const day = T('2026-01-10T12:00:00Z');
+        const claude = (id: string, oneHour: number, ts = day): RawEvent => ev({ id, ts, source: 'claude-code', cacheCreationTokens: 500, ...(oneHour > 0 ? { cacheCreation1hTokens: oneHour } : {}) });
+        await store.insert([claude('m1', 100), claude('m2', 0)]);
+        // The same message seen again with a bigger 1-hour part (streamed usage only grows).
+        await store.insert([claude('m1', 300)]);
+        const stored = (await exported(store)).sort((a, b) => (a.id < b.id ? -1 : 1));
+        assert.deepEqual(stored.map((e) => e.cacheCreation1hTokens), [300, undefined], 'raised to the larger value; none stays absent');
+        const [group] = await store.aggregate({}, { fromMs: day - 3_600_000, toMs: day + 3_600_000 });
+        assert.deepEqual([group!.cacheCreationTokens, group!.cacheCreation1hTokens], [1000, 300]);
+        await store.compact();
+        const rolled = await exported(store);
+        assert.ok(rolled.every((e) => e.id.startsWith('roll:')));
+        assert.deepEqual([rolled.reduce((a, e) => a + e.cacheCreationTokens, 0), rolled.reduce((a, e) => a + (e.cacheCreation1hTokens ?? 0), 0)], [1000, 300]);
       });
 
       it('a compaction below the cap and inside the retention window changes nothing', async () => {
@@ -481,8 +515,11 @@ export function storeContract(name: string, make: StoreFactory): void {
         await store.insert(rows);
         await store.compact();
         const left = await exported(store);
-        assert.equal(left.length, 1);
-        assert.deepEqual([left[0]!.requests, left[0]!.promptTokens, left[0]!.completionTokens], [5_300, 10_600, 5_300]);
+        // 5,300 seconds span six 15-minute buckets; nothing is lost across them.
+        assert.equal(left.length, 6);
+        assert.ok(left.every((r) => r.id.startsWith('roll:')));
+        const sum = (f: (r: RawEvent) => number): number => left.reduce((a, r) => a + f(r), 0);
+        assert.deepEqual([sum((r) => r.requests), sum((r) => r.promptTokens ?? 0), sum((r) => r.completionTokens ?? 0)], [5_300, 10_600, 5_300]);
       });
     });
 

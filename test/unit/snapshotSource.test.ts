@@ -104,7 +104,7 @@ describe('buildSnapshotSource — shape and totals', () => {
     assert.equal(d.totals.all.credits, 3); // 3 x 1 + 2 x 0
   });
 
-  it('tokens are prompt + completion only; cache and thinking tokens are priced but not counted', () => {
+  it('tokens are prompt + completion only; cache tokens are priced but not counted, thinking is part of the completion', () => {
     const d = build([
       group({
         modelId: 'claude-sonnet-4-5-20250929', source: 'claude-code', tokensKnown: true,
@@ -113,7 +113,8 @@ describe('buildSnapshotSource — shape and totals', () => {
     ]);
     assert.equal(d.totals.all.tokens, 150);
     assert.equal(d.models[0]!.tokens, 150);
-    near(d.totals.all.cost, 100 * 3e-6 + 50 * 15e-6 + 1000 * 3e-7 + 200 * 3.75e-6 + 30 * 15e-6);
+    // The 30 thinking tokens are inside the 50 completion tokens, so they add nothing to the cost.
+    near(d.totals.all.cost, 100 * 3e-6 + 50 * 15e-6 + 1000 * 3e-7 + 200 * 3.75e-6);
   });
 
   it('is priced at read time: a new snapshot re-prices the same groups (D1)', () => {
@@ -219,9 +220,11 @@ describe('buildSnapshotSource — categories', () => {
   });
 
   it('thinking tokens show up as their own category', () => {
-    const d = build([group({ modelId: 'claude-sonnet-4-5-20250929', source: 'claude-code', thinkingTokens: 100 })]);
-    assert.deepEqual(d.categories.map((c) => c.category), ['thinking']);
+    // Thinking is part of the completion: 40 plain output tokens and 100 thinking ones make the 140.
+    const d = build([group({ modelId: 'claude-sonnet-4-5-20250929', source: 'claude-code', completionTokens: 140, thinkingTokens: 100 })]);
+    assert.deepEqual(d.categories.map((c) => c.category).sort(), ['output', 'thinking']);
     near(d.daily[0]!.catThinking, 100 * 15e-6);
+    near(d.daily[0]!.catOutput, 40 * 15e-6);
   });
 
   it('rows without a cost (free credits, model with no price) add no category', () => {

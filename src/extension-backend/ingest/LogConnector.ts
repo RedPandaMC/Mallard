@@ -11,7 +11,7 @@ export type IngestMedium = 'ndjson' | 'sqlite';
 export interface ConnectorCapabilities {
   /** Token fields this connector can populate on a UsageEvent. */
   readonly tokenFields: ReadonlyArray<
-    'promptTokens' | 'completionTokens' | 'cacheCreationTokens' | 'cacheReadTokens' | 'thinkingTokens'
+    'promptTokens' | 'completionTokens' | 'cacheCreationTokens' | 'cacheCreation1hTokens' | 'cacheReadTokens' | 'thinkingTokens'
   >;
   /** Cost categories this connector can produce. */
   readonly costCategories: ReadonlyArray<CostCategory>;
