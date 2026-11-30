@@ -1,6 +1,6 @@
 # Alert Rules Reference
 
-Custom alerts are a flat list in the `mallard.alerts.rules` setting. Each rule compares **one metric** with **one number**; there are no expressions, groups, variables or message templates. Edit the list in `settings.json` (the Settings editor shows **Edit in settings.json** for it, and the dashboard's **Edit alert rules** button opens the alert settings).
+Custom alerts are a flat list in the `mallard.alerts.rules` setting. Each rule compares **one metric** with **one number**. Edit the list in `settings.json` (the Settings editor shows **Edit in settings.json** for it, and the dashboard's **Edit alert rules** button opens the alert settings).
 
 ```jsonc
 "mallard.alerts.rules": [
@@ -169,25 +169,3 @@ A ladder of three levels, one toast per band:
   { "id": "month:3", "metric": "month.credits", "op": ">", "value": 300, "cooldown": "45m", "severity": "critical" }
 ]
 ```
-
-## Rules from an older `config.json` {#legacy}
-
-Earlier versions kept alerts in `config.json`, in a JSON rules language with conditions, groups, variables and message templates. On the first start after updating, Mallard converts what a flat rule can express, **appends** the result to `mallard.alerts.rules` (a rule whose id is already there is left alone, so it never duplicates) and shows one message: *Converted N alert rules to the new format; M could not be converted (reasons are in the output channel; the original is kept in config.json.migrated)*. The original is never deleted.
-
-| Converted | How |
-| --- | --- |
-| A rule with one condition (`when` with a single comparison of a variable and a number, or `conditions` with one entry) | One rule. `severity`, `cooldown`, `notify` carry over; a missing cooldown becomes `1h`. |
-| `thresholds` | One rule per level, `<id>:1`, `<id>:2`, ... with the level's own severity and cooldown. They form a [ladder](#ladders), so only the highest matching level notifies, as before. |
-| `restrict` | `restrict: true`. A `reEnableWhen` of the form "the same variable `<` (or `<=`) a number" becomes `clearBelow`. |
-
-| Variable | Metric |
-| --- | --- |
-| `today.credits`, `today.cost`, `month.credits`, `month.cost`, `forecast.projectedCredits`, `forecast.projectedCost`, `velocity.creditsPerHour`, `window7d.credits`, `currentBranchCredits`, `budget.percentOfBudget`, `budget.percentOfIncluded` | the same name |
-| `budget.usedCredits` / `budget.usedCost` | `month.credits` / `month.cost` |
-| `model["gpt-4.1"].credits` / `.cost`, `repo.my-app.credits` / `.cost` | `model:gpt-4.1.credits`, `repo:my-app.credits`, ... |
-
-The message text is not carried over (flat rules have a fixed message).
-
-**Not converted** (each is listed with its reason in the output channel, and stays in `config.json.migrated`): `and` / `or` / `not` and other combined conditions, `match: "none"`, several conditions in one rule, `in` and `matches`, comparing two variables, a bare variable or `true`/`false` as the condition, `requiresAuth`, `active` and rule `groups`, `vars`, a `snoozeUntil` that is still in the future, token counts, `topModel`/`topRepo`/`surface.*`, `billing.*`, `signedIn`, `now.*`, `branchBudgets.*` (per-branch caps are the `mallard.branchBudgets` setting), and a repeated id. Recreate the ones you still need with the rules above.
-
-Two differences to expect: a converted rule that fired again at *exactly* its cooldown (the old language allowed it) now waits until the cooldown has passed, like the built-in alerts always did; and a velocity restriction, which never matched before, now does.

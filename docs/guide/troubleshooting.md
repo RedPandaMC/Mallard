@@ -65,9 +65,8 @@ VS Code does not delete extension storage when you uninstall an extension. Run *
 
 Mallard keeps its history in `events.sqlite`, through the `node:sqlite` module built into VS Code's own Node runtime. VS Code 1.101 is the first version whose runtime loads it without a flag. On an older VS Code (or a fork built on an older Node) the Marketplace does not offer the extension. If it is installed anyway, Mallard shows the warning *"Mallard stores usage in Node's built-in SQLite (node:sqlite), which this editor does not provide"* and keeps usage **in memory only**: the dashboard works, but history is rebuilt from the logs on every start and is lost when the window closes. The **Mallard** output channel has the same message with the underlying error (`ERR_UNKNOWN_BUILTIN_MODULE`).
 
-- **Update VS Code** (Help → About shows the version). Releases after 0.2.0 need 1.101 or newer; a VS Code fork must be built on Electron 35 / Node 22.15 or newer.
+- **Update VS Code** (Help → About shows the version). Mallard needs 1.101 or newer; a VS Code fork must be built on Electron 35 / Node 22.15 or newer.
 - On VS Code 1.101 to 1.115 the extension host log shows `ExperimentalWarning: SQLite is an experimental feature`. This is expected and harmless.
-- If you cannot update, stay on Mallard 0.2.0, the last release that bundled its own database.
 
 ## Alert rule not firing {#rule-not-firing}
 

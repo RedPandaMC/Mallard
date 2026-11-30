@@ -124,10 +124,6 @@ The overlay sets `SECRET_MANAGER_TYPE=openbao` and `SECRET_MANAGER_URL` on the s
 
 Rotating OpenBao's own access token (`SECRET_MANAGER_TOKEN`) still needs a restart: it's a Secret value the server reads once at startup. Stakater Reloader handles that automatically when you update `mallard-openbao-secrets`.
 
-## Migrating from Infisical
-
-The server no longer supports Infisical: with `SECRET_MANAGER_TYPE=infisical` it refuses to start with a validation error. Copy the `API_KEYS` / `MQTT_PASSWORD` / `CERT_LABELS` / `WEBHOOK_HMAC_SECRETS` values out of your Infisical project into your `.env` or `mallard-server-secrets` Secret (static), or into OpenBao's KV store, and set `SECRET_MANAGER_TYPE` accordingly.
-
 ## Operational visibility
 
 Neither the env source nor OpenBao's UI knows anything about Mallard's ingest traffic. For that, use what the stack already ships instead of a separate tool:

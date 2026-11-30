@@ -3,9 +3,8 @@
 Everything Mallard can be configured with is an ordinary VS Code setting. Open
 **Settings** and search for `@ext:RelativelyUnknown.mallard`, or edit
 `settings.json` directly. The dashboard's **Edit alert rules** button and the
-currency selector write the same settings. There is no separate config file any
-more: a `config.json` from an earlier version is imported once, on first start
-(see the [Configuration guide](../guide/configuration.md)).
+currency selector write the same settings. See the
+[Configuration guide](../guide/configuration.md) for where each one lives.
 
 Each setting has a scope that decides where it can be set:
 

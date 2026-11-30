@@ -162,7 +162,7 @@ ID `mallard.prepareUninstall`. Clears all Mallard data before you uninstall the
 extension. VS Code does not delete extension storage on uninstall, so running
 this command first ensures nothing is left behind. After confirmation it:
 
-1. Wipes the event store (`events.sqlite`, and a leftover `events.duckdb` from an older version).
+1. Wipes the event store (`events.sqlite`).
 2. Resets budget and alert settings.
 3. Clears the saved layout and pricing cache.
 4. Deletes all `globalState` keys and secrets.

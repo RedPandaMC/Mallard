@@ -54,19 +54,6 @@ Mallard validates every value itself, because VS Code does not: a number outside
 
 The fixed list of metrics, the operators, cooldowns, `restrict` and `clearBelow` are in the [alert rules reference](../reference/alert-rules.md). The scalar settings above are the built-in alerts (budget at 80 % and 100 %, daily credits, velocity, branch caps); alert cooldowns are remembered across reloads.
 
-## Moving from `config.json`
-
-Earlier versions kept these settings in `config.json` inside Mallard's storage folder. On the first start after upgrading, Mallard imports that file once:
-
-- budgets, alert thresholds, branch budgets, display preferences, currency, GitHub billing and export targets become the matching settings;
-- the dashboard layout is copied into extension storage (unless you already have one);
-- export targets get a stable `id` (the old target name when it can serve as one, so stored credentials keep working; otherwise a generated id, and the credentials are moved to it);
-- the file is renamed to `config.json.migrated`, never deleted, and a single message tells you what moved.
-
-Your **custom alert rules** are converted too, in a second step: the rules a flat rule can express are appended to `mallard.alerts.rules` (nothing is duplicated if it runs twice) and one message says how many were converted and how many were not. Rules that need the old rules language (combined conditions, groups, variables, `requiresAuth`, `in`/`matches` and the like) are listed with their reason in the **Mallard** output channel and stay in `config.json.migrated`; recreate the ones you still need as flat rules. [What converts and what does not](../reference/alert-rules.md#legacy) is in the reference.
-
-If `config.json` cannot be read (for example it is not valid JSON), Mallard leaves it untouched, warns once, and tries again on the next start once you have fixed it. **Mallard: Prepare for Uninstall** removes `config.json` and its `.migrated` backup along with everything else.
-
 ## Restriction popups
 
 A rule with `"restrict": true` shows a popup while it matches, and `clearBelow` lifts it once the metric has dropped below a number (see the [alert rules reference](../reference/alert-rules.md#restrictions)).
@@ -77,7 +64,6 @@ The popup offers **Dismiss**, **Snooze 15m**, **Snooze 1h**, and **Disable Malla
 
 Use **Edit layout** in the dashboard to drag, resize, or hide panels, and **Add chart** to bring in the optional extra charts (by repository, cost categories over time, tokens over time, GitHub billing items). Every change is saved automatically into VS Code's `globalState` for the extension (key `mallard.layout.v2`), so it survives restarts but is not hand-editable and is not a setting. **Reset layout** restores defaults; **Mallard: Prepare for Uninstall** clears it. See [Features](./features.md#layout) for the keyboard controls.
 
-A layout saved by an earlier version (the older `dashboard.panels` block of `config.json` or the previous `globalState` layout) is migrated automatically the first time the dashboard opens.
 
 ## Display currency
 
