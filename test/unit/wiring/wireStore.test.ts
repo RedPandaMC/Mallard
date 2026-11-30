@@ -269,6 +269,20 @@ describe('wireStore', () => {
       }
     });
 
+    it('a damaged database that was set aside and rebuilt: one warning that says so, and the store is the fresh SQLite one', async () => {
+      const real = await openEventStore(':memory:');
+      const { wired, cleanup } = await wire({
+        openStore: async () => ({ store: real.store as never, recovered: { quarantinedTo: '/s/events.sqlite.corrupt-1', reason: 'file is not a database' } }),
+      });
+      try {
+        assert.equal(warnings.length, 1);
+        assert.match(String(warnings[0]), /usage database was damaged/);
+        assert.ok(!(wired.store instanceof MemoryEventStore));
+      } finally {
+        await cleanup();
+      }
+    });
+
     it('real openEventStore + a loader that fails gives the same single warning', async () => {
       const { cleanup } = await wire({
         openStore: (dir, opts) => openEventStore(dir, { ...opts, loader: () => { throw new Error('no node:sqlite here'); } }),

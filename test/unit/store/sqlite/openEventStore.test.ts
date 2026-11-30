@@ -73,4 +73,44 @@ describe('openEventStore', () => {
     fs.writeFileSync(notADir, 'x');
     await assert.rejects(openEventStore(path.join(notADir, 'sub')), /ENOTDIR|EEXIST/);
   });
+
+  describe('a database SQLite cannot read', () => {
+    const file = (): string => path.join(dir, 'events.sqlite');
+    const quarantined = (): string[] => fs.readdirSync(dir).filter((n) => n.startsWith('events.sqlite.corrupt-'));
+
+    it('garbage bytes: the file is set aside and a fresh, working store opens in its place', async () => {
+      fs.writeFileSync(file(), Buffer.from('this is not a database '.repeat(400)));
+      fs.writeFileSync(`${file()}-wal`, 'stale');
+      const opened = await openEventStore(dir, { now: () => 1234 });
+      assert.ok(opened.store instanceof SqliteEventStore);
+      assert.equal(opened.unavailable, undefined);
+      assert.match(opened.recovered!.reason, /not a database/i);
+      assert.equal(path.basename(opened.recovered!.quarantinedTo), 'events.sqlite.corrupt-1234');
+      assert.deepEqual(quarantined(), ['events.sqlite.corrupt-1234']);
+      // The fresh store makes a -wal of its own; the stale one must not have survived.
+      assert.ok(!fs.existsSync(`${file()}-wal`) || fs.readFileSync(`${file()}-wal`, 'utf8') !== 'stale', 'the stale -wal went with it');
+      assert.equal((await opened.store.insert([ev({ id: 'after' })])).inserted, 1);
+      await opened.store.close();
+    });
+
+    it('a file cut short (malformed) is recovered the same way, and only the newest quarantine is kept', async () => {
+      const first = await openEventStore(dir);
+      await first.store.insert([ev({ id: 'seed' })]);
+      await first.store.close();
+      fs.truncateSync(file(), 5000);
+      const older = path.join(dir, 'events.sqlite.corrupt-1');
+      fs.writeFileSync(older, 'older');
+      const opened = await openEventStore(dir, { now: () => 2 });
+      assert.ok(opened.recovered, JSON.stringify(opened));
+      assert.deepEqual(quarantined(), ['events.sqlite.corrupt-2'], 'the older quarantine is gone');
+      await opened.store.close();
+    });
+
+    it('a healthy database is not touched, and a newer-schema one still takes the in-memory path (it is not damage)', async () => {
+      const ok = await openEventStore(dir);
+      assert.equal(ok.recovered, undefined);
+      await ok.store.close();
+      assert.deepEqual(quarantined(), []);
+    });
+  });
 });

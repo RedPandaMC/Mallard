@@ -65,4 +65,28 @@ describe('createIngestSink — the connectors\' view of the store, and the expor
     assert.doesNotThrow(() => noisy.flush!());
     assert.deepEqual(warnings, ['the fresh-row listener failed']);
   });
+
+  it('announces a finished pass once, only when it handed rows to the store, and survives a failing listener', async () => {
+    const store = { insert: async () => ({ fresh: [], inserted: 0, updated: 0, rejected: 0 }), listIngestState: async () => [], setIngestState: async () => {} };
+    let passes = 0;
+    const warnings: string[] = [];
+    const logger = { debug() {}, info() {}, warn: (_t: string, m: string) => void warnings.push(m), error() {} };
+    const tap = { onPass: () => { passes++; } };
+    const sink = createIngestSink(store, tap, logger);
+    await sink.flush!();
+    assert.equal(passes, 0, 'a pass with no rows says nothing');
+    await sink.insert([]);
+    await sink.flush!();
+    assert.equal(passes, 0, 'an empty insert is not rows');
+    await sink.insert([{ id: 'a' } as never]);
+    await sink.insert([{ id: 'b' } as never]);
+    await sink.flush!();
+    assert.equal(passes, 1, 'rows already known to the store still count: another window may have stored them first');
+    await sink.flush!();
+    assert.equal(passes, 1, 'and the announcement is spent until the next rows');
+    const failing = createIngestSink(store, { onPass: () => { throw new Error('boom'); } }, logger);
+    await failing.insert([{ id: 'c' } as never]);
+    assert.doesNotThrow(() => failing.flush!());
+    assert.deepEqual(warnings, ['the pass listener failed']);
+  });
 });

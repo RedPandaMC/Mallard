@@ -119,12 +119,30 @@ export abstract class BaseFileConnector implements LogConnector {
       this.status = 'empty';
       this.currentTarget = undefined;
       this.watchDirs([]);
+      this.scheduleRediscovery();
       return;
     }
+    clearTimeout(this.rediscoverTimer);
+    this.rediscoverTimer = undefined;
     this.currentTarget = target;
     if (this.status === 'idle') this.status = 'loading';
     await this.runIngest(target);
     this.watchDirs(target.allowedRoots);
+  }
+
+  /**
+   * Nothing to watch yet (a tool's log folder that does not exist until its first run): look again soon, so the
+   * first session after install shows up in seconds rather than at the next refresh (minutes).
+   */
+  protected rediscoverMs = 30_000;
+  private rediscoverTimer: NodeJS.Timeout | undefined;
+  private scheduleRediscovery(): void {
+    if (this.rediscoverTimer) return;
+    this.rediscoverTimer = setTimeout(() => {
+      this.rediscoverTimer = undefined;
+      this.start().catch((err: unknown) => this.logger.warn(this.id, 'looking for logs again failed', err));
+    }, this.rediscoverMs);
+    this.rediscoverTimer.unref?.();
   }
 
   /**
@@ -387,6 +405,8 @@ export abstract class BaseFileConnector implements LogConnector {
 
   dispose(): void {
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
+    clearTimeout(this.rediscoverTimer);
+    this.rediscoverTimer = undefined;
     for (const w of this.watchers.values()) {
       try { w.close(); } catch { /* ignore */ }
     }

@@ -19,6 +19,15 @@
   repeating them.
 - **Wording for Claude Code users.** The header, status pill and GitHub prompts no longer
   talk about Copilot when only Claude Code has data. Model names read "Claude Sonnet 4.5".
+- **Live usage.** The dashboard, status bar and alerts follow new usage within seconds. They used to
+  wait for the refresh timer (10 minutes by default) even though the events were already stored. A log
+  folder that does not exist yet (a first Claude Code session after Mallard started) is looked for every
+  30 seconds, so the first session appears without a reload. The empty state now describes both Claude Code
+  and Copilot.
+- **A damaged database no longer stops Mallard from starting.** If `events.sqlite` cannot be read
+  (garbage or truncated), it is set aside as `events.sqlite.corrupt-<time>` (the newest one is kept), a
+  fresh database is created, history is rebuilt from your logs, and one message says so. Before, the
+  extension failed to activate and showed nothing.
 - **Themes.** The dashboard now follows VS Code's light/dark theme when you switch it while the
   dashboard is open (it used to stay on the theme it opened with and render half-switched); the
   dashboard's own sun/moon toggle is a manual override that stays until you change it back. Secondary

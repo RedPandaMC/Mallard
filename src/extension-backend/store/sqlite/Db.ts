@@ -174,6 +174,21 @@ export function isBusyError(err: unknown): boolean {
   return code === 'ERR_SQLITE_ERROR' && /database (table )?is locked/i.test(String(message));
 }
 
+const SQLITE_CORRUPT = 11;
+const SQLITE_NOTADB = 26;
+
+/**
+ * True when SQLite says the file is not a usable database: SQLITE_CORRUPT ("database disk image is malformed")
+ * or SQLITE_NOTADB ("file is not a database"), on the numeric `errcode` the driver attaches. Only for a runtime
+ * whose errors carry none does it fall back to those two messages.
+ */
+export function isCorruptError(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const { errcode, code, message } = err as { errcode?: unknown; code?: unknown; message?: unknown };
+  if (typeof errcode === 'number') return (errcode & 0xff) === SQLITE_CORRUPT || (errcode & 0xff) === SQLITE_NOTADB;
+  return code === 'ERR_SQLITE_ERROR' && /file is not a database|database disk image is malformed/i.test(String(message));
+}
+
 /** True for the RangeError node:sqlite throws when an INTEGER does not fit a JS number (above 2^53). */
 export function isOutOfRangeError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'ERR_OUT_OF_RANGE';

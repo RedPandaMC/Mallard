@@ -16,6 +16,11 @@ import { defaultLogger, Logger } from '../util/logger';
 /** Receives the rows ingest stored for the first time (updates of a known row are not "fresh"). */
 export interface InsertTap {
   onFresh?: (events: RawEvent[]) => void;
+  /**
+   * A connector finished a pass that handed rows to the store (new or already known: another window may have
+   * stored them first). The dashboard recomputes on this, so it follows live usage instead of the refresh timer.
+   */
+  onPass?: () => void;
 }
 
 /** Fresh rows collected before they are handed to the tap (the export's own batch size). */
@@ -27,6 +32,7 @@ export function createIngestSink(
   logger: Logger = defaultLogger,
 ): IngestSink {
   let pending: RawEvent[] = [];
+  let rowsThisPass = false;
   const emit = (): void => {
     if (pending.length === 0) return;
     const rows = pending;
@@ -40,12 +46,22 @@ export function createIngestSink(
   };
   return {
     insert: async (events) => {
+      if (events.length > 0) rowsThisPass = true;
       const result = await store.insert(events);
       pending.push(...result.fresh);
       if (pending.length >= FRESH_GROUP_ROWS) emit();
       return result;
     },
-    flush: emit,
+    flush: () => {
+      emit();
+      if (!rowsThisPass) return;
+      rowsThisPass = false;
+      try {
+        tap.onPass?.();
+      } catch (err) {
+        logger.warn('ingest', 'the pass listener failed', err);
+      }
+    },
     listIngestState: () => store.listIngestState(),
     setIngestState: (state) => store.setIngestState(state),
   };

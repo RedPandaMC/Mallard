@@ -11,6 +11,7 @@ import {
   defaultSqliteLoaderFor,
   intParam,
   isBusyError,
+  isCorruptError,
   isOutOfRangeError,
   isSafeSqlInt,
   loadSqlite,
@@ -126,6 +127,18 @@ describe('sqlite/Db: error classification and numbers', () => {
     for (const code of [1, 14, 19]) assert.equal(isBusyError(busyError(code)), false, String(code));
     // A message alone is not enough when the driver reports a code.
     assert.equal(isBusyError(Object.assign(new Error('database is locked'), { errcode: 1 })), false);
+  });
+
+  it('isCorruptError matches SQLITE_CORRUPT and SQLITE_NOTADB by code (extended codes included), nothing else', () => {
+    for (const code of [11, 26, 267, 523]) assert.equal(isCorruptError(Object.assign(new Error('x'), { errcode: code })), true, String(code));
+    for (const code of [1, 5, 14, 19]) assert.equal(isCorruptError(Object.assign(new Error('database disk image is malformed'), { errcode: code })), false, String(code));
+    const e = (code: string, message: string): Error => Object.assign(new Error(message), { code });
+    assert.equal(isCorruptError(e('ERR_SQLITE_ERROR', 'file is not a database')), true, 'wording fallback when there is no errcode');
+    assert.equal(isCorruptError(e('ERR_SQLITE_ERROR', 'database disk image is malformed')), true);
+    assert.equal(isCorruptError(e('ERR_SQLITE_ERROR', 'no such table: x')), false);
+    assert.equal(isCorruptError(e('ERR_OTHER', 'file is not a database')), false);
+    assert.equal(isCorruptError(null), false);
+    assert.equal(isCorruptError('file is not a database'), false);
   });
 
   it('without an errcode (older runtimes) it falls back to the SQLite wording of BUSY/LOCKED on ERR_SQLITE_ERROR only', () => {

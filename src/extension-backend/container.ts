@@ -72,7 +72,7 @@ async function assembleContainer(scope: WiringScope): Promise<Container> {
   const { exporter } = await wireExport(scope, { cfg, userConfig, tap, pricing });
   const { alerts } = await wireAlerts(scope, { userConfig, imported });
   const { usage, refreshUsage } = wireUsage(scope, {
-    store, pricing, ingest, userConfig, currency, github, alerts,
+    store, pricing, ingest, userConfig, currency, github, alerts, tap,
   });
   const { restriction } = wireRestriction(scope, { usage, userConfig, alerts });
 

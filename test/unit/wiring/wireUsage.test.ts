@@ -10,6 +10,7 @@ import type { IngestService } from '../../../src/extension-backend/ingest/Ingest
 import type { CurrencyService } from '../../../src/extension-backend/pricing/CurrencyService';
 import type { PricingService } from '../../../src/extension-backend/pricing/PricingService';
 import type { SnapshotReaderStore } from '../../../src/extension-backend/app/SnapshotReader';
+import type { InsertTap } from '../../../src/extension-backend/wiring/ingestSink';
 import { wireUsage } from '../../../src/extension-backend/wiring/wireUsage';
 import type { WiringScope } from '../../../src/extension-backend/wiring/scope';
 
@@ -61,6 +62,7 @@ describe('wireUsage', () => {
       warn() {},
       error: (_tag: string, msg: string) => void errors.push(msg),
     };
+    const tap: InsertTap = {};
     const s = scope();
     const alerts = new AlertService({ host: { showWarningMessage: async () => undefined }, config: () => userConfig.get() });
     const wired = wireUsage(s, {
@@ -71,16 +73,18 @@ describe('wireUsage', () => {
       currency,
       github,
       alerts,
+      tap,
+      liveDebounceMs: 20,
       logger,
     });
-    return { ...wired, currency, refreshed, errors, started: s.started, alerts };
+    return { ...wired, currency, refreshed, errors, started: s.started, alerts, tap };
   }
 
   it('builds the UsageService with the injected alerts and registers its cleanup', () => {
     const { usage, started } = deps();
     assert.ok(usage instanceof UsageService);
-    assert.equal(started.length, 1);
-    started[0]!();
+    assert.equal(started.length, 2, 'the service and the live-recompute timer');
+    started.forEach((stop) => stop());
   });
 
   it('refreshUsage runs a refresh and logs a failure as "<what> failed"', async () => {
@@ -100,5 +104,21 @@ describe('wireUsage', () => {
     await tick(30);
     assert.ok(errors.includes('refresh after FX rates update failed'), errors.join(' | '));
     started[0]!();
+  });
+
+  it('recomputes shortly after an ingest pass, once for a burst of passes, and stops when disposed', async () => {
+    const errors: string[] = [];
+    const { tap, started } = deps({ errors });
+    assert.equal(typeof tap.onPass, 'function');
+    // The test store always fails a read, so each recompute that runs leaves one "failed" line behind.
+    tap.onPass!(); tap.onPass!(); tap.onPass!();
+    assert.equal(errors.filter((e) => e === 'recompute after live ingest failed').length, 0, 'not before the quiet time');
+    await tick(120);
+    assert.equal(errors.filter((e) => e === 'recompute after live ingest failed').length, 1, 'a burst becomes one recompute');
+    tap.onPass!();
+    started.forEach((stop) => stop()); // dispose before the timer fires
+    await tick(120);
+    assert.equal(errors.filter((e) => e === 'recompute after live ingest failed').length, 1, 'a disposed wiring recomputes nothing');
+    assert.equal(tap.onPass, undefined);
   });
 });

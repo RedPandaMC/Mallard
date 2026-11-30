@@ -41,6 +41,7 @@ class TestConnector extends BaseFileConnector {
   merge = false;
 
   setTarget(t: DiscoverResult): void { this.target = t; }
+  setRediscoverMs(ms: number): void { this.rediscoverMs = ms; }
 
   protected async discover(): Promise<DiscoverResult> {
     return this.target;
@@ -164,6 +165,33 @@ describe('BaseFileConnector — lifecycle', () => {
     assert.deepEqual(c.getLogPaths(), []);
     assert.deepEqual(c.getSearchedDirs(), ['/nowhere']);
     assert.deepEqual(c.getSetupRequirements(), []);
+  });
+
+  it('with nothing discovered it looks again on its own, so a log folder created later is picked up without a refresh', async () => {
+    const { c, sink } = make();
+    c.setRediscoverMs(25);
+    c.setTarget({ globs: [], allowedRoots: [], searchedDirs: [dir] });
+    await c.start();
+    assert.equal(c.getStatus(), 'empty');
+    await fs.writeFile(path.join(dir, 's.jsonl'), lines({ id: 'late-1' }));
+    c.setTarget(globOf(dir)); // the tool ran for the first time and created its folder
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(c.getStatus(), 'ok');
+    assert.ok(sink.rows.has('late-1'));
+    c.dispose();
+  });
+
+  it('stops looking again once disposed', async () => {
+    const { c, sink } = make();
+    c.setRediscoverMs(25);
+    c.setTarget({ globs: [], allowedRoots: [], searchedDirs: [dir] });
+    await c.start();
+    c.dispose();
+    await fs.writeFile(path.join(dir, 's.jsonl'), lines({ id: 'never' }));
+    c.setTarget(globOf(dir));
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(c.getStatus(), 'empty');
+    assert.equal(sink.rows.size, 0);
   });
 
   it('is "empty" for a sqlite target without a database path', async () => {

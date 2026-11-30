@@ -291,6 +291,11 @@ export class UsageService implements vscode.Disposable {
    * the latest filter/config when it starts, so a slow older read can never
    * land after — and overwrite — a newer one.
    */
+  /** Read the store again and publish a new snapshot (no re-ingest): what live ingest triggers. */
+  recompute(): Promise<void> {
+    return this.compute();
+  }
+
   private compute(): Promise<void> {
     if (!this.inFlight) return this.startCompute();
     const go = (): Promise<void> => {

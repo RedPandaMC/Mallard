@@ -69,8 +69,13 @@ export async function wireStore(scope: WiringScope, deps: StoreWiringDeps): Prom
   pricing.startDailyRefresh();
   currency.startDailyRefresh();
 
-  const { store, unavailable } = await openStore(storageDir, { retentionDays: cfg.dataRetentionDays, logger });
+  const { store, unavailable, recovered } = await openStore(storageDir, { retentionDays: cfg.dataRetentionDays, logger });
   started.push(() => store.dispose());
+  if (recovered) {
+    // The usage database was unreadable: it is set aside and rebuilt from the logs on this very start.
+    logger.warn('store', `events.sqlite was damaged (${recovered.reason}); moved to ${recovered.quarantinedTo} and rebuilt from the logs`);
+    void vscode.window.showWarningMessage('Mallard: the usage database was damaged. It was set aside and is being rebuilt from your logs, so older history may be missing for a moment.');
+  }
   if (unavailable) {
     // Mallard keeps working on an in-memory store; say once why history will not persist.
     logger.warn('store', unavailable.message);
