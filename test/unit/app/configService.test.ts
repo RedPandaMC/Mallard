@@ -46,7 +46,7 @@ describe('ConfigService.get — the UserConfig view of the settings', () => {
     const cfg = new ConfigService(fakeIO().io, logSpy()).get();
     assert.equal(cfg.monthlyBudget, 0);
     assert.equal(cfg.includedCredits, 300);
-    assert.equal(cfg.dailyCreditAlert, 50);
+    assert.equal(cfg.dailyCreditAlert, 0);
     assert.deepEqual(cfg.alerts, { velocityEnabled: true, velocityCreditsPerHour: 100 });
     assert.deepEqual(cfg.flatRules, []);
     assert.deepEqual(cfg.branchBudgets, {});
@@ -84,7 +84,7 @@ describe('ConfigService.get — the UserConfig view of the settings', () => {
     const cfg = new ConfigService(io, logSpy()).get();
     assert.equal(cfg.monthlyBudget, 25);
     assert.equal(cfg.includedCredits, 0, 'clamped to the minimum');
-    assert.equal(cfg.dailyCreditAlert, 50, 'junk falls back to the default');
+    assert.equal(cfg.dailyCreditAlert, 0, 'junk falls back to the default');
     assert.deepEqual(cfg.alerts, { velocityEnabled: false, velocityCreditsPerHour: 40 });
     assert.deepEqual(cfg.flatRules, [R1], 'the bad entry is dropped, its sibling kept');
     assert.deepEqual(cfg.branchBudgets, { main: 500 });

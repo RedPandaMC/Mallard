@@ -4,7 +4,8 @@ import { makeEvent } from '../helpers';
 import type { UsageSnapshot, RestrictionState, GitHubBillingData } from '../../../src/extension-backend/domain/types';
 import { formatMoney } from '../../../src/extension-backend/domain/format';
 import { mountGitHubBillingStrip } from '../../../src/extension-frontend/components/GitHubBillingStrip';
-import { mountKpiCards } from '../../../src/extension-frontend/components/KpiCards';
+import { mountKpiCards, monthCardLabel } from '../../../src/extension-frontend/components/KpiCards';
+import { startOf } from '../../../src/extension-backend/util/time';
 import { mountStatusBanner } from '../../../src/extension-frontend/components/StatusBanner';
 import { mountRestrictionBanner } from '../../../src/extension-frontend/components/RestrictionBanner';
 import { mountEmptyState } from '../../../src/extension-frontend/components/EmptyState';
@@ -126,8 +127,8 @@ describe('components — remaining branch coverage', () => {
     document.body.appendChild(el);
     const h = mountKpiCards(el);
     const snap = makeSnapshot(100);
-    // Force a non-insufficient-data forecast so the projected-cost branch runs.
-    h.update({ ...snap, forecast: { granularity: 'month', projectedCredits: 300, projectedCost: 12.5, low: 10, high: 15, basis: 'linear', asOf: Date.now() } }, 'cost');
+    // Force a non-insufficient-data forecast so the projected-cost branch runs (over a range that covers the month).
+    h.update({ ...snap, range: { start: startOf(snap.range.end - 1, 'month'), end: snap.range.end }, forecast: { granularity: 'month', projectedCredits: 300, projectedCost: 12.5, low: 10, high: 15, basis: 'linear', asOf: Date.now() } }, 'cost');
     assert.equal(el.querySelector('#kpi-proj-val')!.textContent, formatMoney(12.5, 'USD'));
     // The range is in credits x price-per-credit (0.04), not raw credits.
     assert.equal(
@@ -142,10 +143,46 @@ describe('components — remaining branch coverage', () => {
     document.body.appendChild(el);
     const h = mountKpiCards(el);
     const snap = makeSnapshot(100);
-    h.update({ ...snap, forecast: { ...snap.forecast, basis: 'insufficient-data' } }, 'cost');
+    h.update({ ...snap, range: { start: startOf(snap.range.end - 1, 'month'), end: snap.range.end }, forecast: { ...snap.forecast, basis: 'insufficient-data' } }, 'cost');
     assert.equal(el.querySelector('#kpi-proj-val')!.textContent, '—');
     assert.equal(el.querySelector('#kpi-proj-sub')!.textContent, 'Need 3+ days of data');
     el.remove();
+  });
+
+  describe('KpiCards: the month cards say what range they total', () => {
+    const june = (d: number, h = 12): number => new Date(2026, 5, d, h).getTime();
+    const month = (snap: UsageSnapshot): UsageSnapshot => ({ ...snap, range: { start: june(1, 0), end: june(30) }, forecast: { granularity: 'month', projectedCredits: 300, projectedCost: 12.5, low: 10, high: 15, basis: 'linear', asOf: june(30) } });
+    const text = (el: HTMLElement, id: string): string => el.querySelector(id)!.textContent!;
+
+    it('labels a range that starts after the 1st by its start instead of "This month", and does not project from it', () => {
+      assert.equal(monthCardLabel({ start: june(1, 0), end: june(30) }), 'This month');
+      assert.equal(monthCardLabel({ start: june(1, 0) - 86_400_000 * 40, end: june(30) }), 'This month', 'a longer range still covers the month');
+      assert.match(monthCardLabel({ start: june(24, 0), end: june(30) }), /^Since /);
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      const h = mountKpiCards(el);
+      h.update({ ...month(makeSnapshot(100)), range: { start: june(24, 0), end: june(30) } }, 'cost');
+      assert.match(text(el, '#kpi-mtd-label'), /^Since /);
+      assert.equal(text(el, '#kpi-proj-val'), '—');
+      assert.equal(text(el, '#kpi-proj-sub'), 'Pick This month or longer');
+      el.remove();
+    });
+
+    it('Credits mode shows credits headline with the cost beneath, and a credits projection', () => {
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      const h = mountKpiCards(el);
+      const snap = month(makeSnapshot(100));
+      h.update(snap, 'credits');
+      assert.match(text(el, '#kpi-today-sub'), /^\$/, 'the sub-line is the cost, not the credits again');
+      assert.match(text(el, '#kpi-mtd-sub'), /^\$/);
+      assert.match(text(el, '#kpi-proj-val'), /300/);
+      assert.match(text(el, '#kpi-proj-sub'), /10.*15 cr$/);
+      h.update(snap, 'tokens');
+      assert.equal(text(el, '#kpi-proj-val'), '—');
+      assert.equal(text(el, '#kpi-proj-sub'), 'tokens n/a');
+      el.remove();
+    });
   });
 
   it('KpiCards renders no-model dash when topModels is empty', () => {

@@ -39,7 +39,7 @@ Mallard validates every value itself, because VS Code does not: a number outside
 | --- | --- | --- |
 | `mallard.monthlyBudget` | 0 | USD budget; 0 disables budget alerts. |
 | `mallard.includedCredits` | 300 | Plan's monthly premium-request allowance; colours the gauge. |
-| `mallard.dailyCreditAlert` | 50 | Daily credit threshold; 0 disables it. |
+| `mallard.dailyCreditAlert` | 0 | Daily credit threshold; 0 (the default) disables it. |
 | `mallard.alerts.velocityEnabled` | true | Enable the spending-velocity alert. |
 | `mallard.alerts.velocityCreditsPerHour` | 100 | Credits/hour rate that triggers it. |
 | `mallard.branchBudgets` | `{}` | Per-branch credit caps. |

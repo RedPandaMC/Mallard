@@ -309,8 +309,8 @@ export const SETTINGS = {
     description: 'Premium requests included in your Copilot plan each month. Colours the spend gauge and drives the "% of included" alerts.',
   }),
   'mallard.dailyCreditAlert': num({
-    group: 'Budgets and alerts', scope: 'application', default: 50, minimum: 0, maximum: MAX_AMOUNT,
-    description: 'Warn once a day when the day\'s credits exceed this. 0 disables the alert.',
+    group: 'Budgets and alerts', scope: 'application', default: 0, minimum: 0, maximum: MAX_AMOUNT,
+    description: 'Warn once a day when the day\'s credits exceed this. 0 (the default) disables the alert: a sensible limit depends on your plan and how you work, so it is yours to set.',
   }),
   'mallard.alerts.velocityEnabled': bool({
     group: 'Budgets and alerts', scope: 'application', default: true,

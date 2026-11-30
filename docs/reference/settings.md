@@ -36,7 +36,7 @@ Settings UI; they are written back as a whole.
 |---------|------|---------|-------|-------------|
 | `mallard.monthlyBudget` | `number`, 0–1000000 | `0` | `application` | Monthly budget in USD. 0 disables budget tracking and the budget alerts. |
 | `mallard.includedCredits` | `number`, 0–1000000 | `300` | `application` | Premium requests included in your Copilot plan each month. Colours the spend gauge and drives the "% of included" alerts. |
-| `mallard.dailyCreditAlert` | `number`, 0–1000000 | `50` | `application` | Warn once a day when the day's credits exceed this. 0 disables the alert. |
+| `mallard.dailyCreditAlert` | `number`, 0–1000000 | `0` | `application` | Warn once a day when the day's credits exceed this. 0 (the default) disables the alert: a sensible limit depends on your plan and how you work, so it is yours to set. |
 | `mallard.alerts.velocityEnabled` | `boolean` | `true` | `application` | Warn when credits are being spent faster than the velocity threshold. |
 | `mallard.alerts.velocityCreditsPerHour` | `number`, 0–1000000 | `100` | `application` | Credits per hour above which the velocity alert fires. 0 disables it. |
 | `mallard.alerts.rules` | `object[]` | `[]` | `application` | Custom threshold alerts: each rule compares one metric with a value, e.g. { "id": "big-day", "metric": "today.credits", "op": ">", "value": 200, "cooldown": "6h", "severity": "warning" }. Edit in settings.json. |

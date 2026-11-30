@@ -211,11 +211,11 @@
         },
         "mallard.dailyCreditAlert": {
           "type": "number",
-          "default": 50,
+          "default": 0,
           "minimum": 0,
           "maximum": 1000000,
           "scope": "application",
-          "description": "Warn once a day when the day's credits exceed this. 0 disables the alert."
+          "description": "Warn once a day when the day's credits exceed this. 0 (the default) disables the alert: a sensible limit depends on your plan and how you work, so it is yours to set."
         },
         "mallard.alerts.velocityEnabled": {
           "type": "boolean",
