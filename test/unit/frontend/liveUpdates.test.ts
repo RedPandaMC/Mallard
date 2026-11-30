@@ -22,6 +22,11 @@ function multiSnapshot(extraModel?: string): UsageSnapshot {
   });
 }
 
+/** Opens the model dropdown the way a user does: options inside a hidden dropdown cannot take focus (jsdom 30.1 enforces it, as browsers do). */
+function openModelDropdown(el: HTMLElement): void {
+  el.querySelector<HTMLElement>('#model-filter-btn')!.click();
+}
+
 function resetState(): void {
   resetFilterSync();
   setState({ filter: {}, datePreset: 'month' });
@@ -61,6 +66,7 @@ describe('live updates keep focus: FilterBar rebuilds a region only when its inp
   it('a focused model option keeps focus across a live snapshot', () => {
     const { el, bar } = mount();
     bar.update(multiSnapshot(), 'cost');
+    openModelDropdown(el);
     const option = el.querySelectorAll<HTMLElement>('#model-dropdown [role="option"]')[1]!;
     option.focus();
     assert.equal(document.activeElement, option);
@@ -95,6 +101,7 @@ describe('live updates keep focus: FilterBar rebuilds a region only when its inp
     bar.update(multiSnapshot(), 'cost');
     const sonnet = () =>
       [...el.querySelectorAll<HTMLElement>('#model-dropdown [role="option"]')].find((o) => o.dataset.model === 'claude-sonnet-4-5')!;
+    openModelDropdown(el);
     const before = sonnet();
     before.focus();
 
