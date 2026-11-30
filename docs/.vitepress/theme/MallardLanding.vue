@@ -1,10 +1,10 @@
 <script setup lang="ts">
 const features = [
-  ['01', 'Spend dashboard', 'KPI cards for today, MTD, and projected month-end. 30-day bar chart with pace line, model breakdown, and a Sankey flow from model to surface (chat, inline, agent, edit).'],
+  ['01', 'Spend dashboard', 'KPI cards for today, MTD, and projected month-end. 30-day bar chart with pace line, a GitHub-style activity heatmap, model breakdown, and when-you-spend bars by weekday and hour.'],
   ['02', 'Budget gauge', 'Set a monthly USD budget and included-credits allowance. The gauge colours at 80% and 100%. Projected month-end recalculates every snapshot.'],
-  ['03', 'Custom alert rules', '32 context fields covering spend, velocity, forecast, branch, and time-of-day. JSONLogic operators, per-rule cooldown, and {{field}} message templates.'],
+  ['03', 'Custom alert rules', 'A flat list in your settings: one metric, one comparison and one cooldown per rule, over spend, forecast, velocity, the last 7 days, branch, model and repo. Cooldowns survive reloads.'],
   ['04', 'Restriction popups', 'A Dismiss/Snooze popup when a rule fires, with a one-click path to disable Mallard itself. Nothing is ever disabled automatically. Simulate first to see what would fire before enabling.'],
-  ['05', 'Branch tracking', 'Every event tagged to the active git branch and workspace. Set per-branch credit caps in config.json. A repo selector in the dashboard isolates spend to one project.'],
+  ['05', 'Branch tracking', 'Every event tagged to the active git branch and workspace. Set per-branch credit caps in settings. A repo selector in the dashboard isolates spend to one project.'],
   ['06', 'GitHub billing', 'Optional sign-in pulls authoritative spend from GitHub\'s billing API, across all your machines, not just this one. Every other feature works without it.'],
   ['07', 'Metric streaming', 'Publish a usage feature vector to a self-hosted server after each snapshot. Webhook (API key, Bearer, mTLS) or MQTT over WebSocket.'],
   ['08', 'Offline & private', 'Reads only the OTel log files Copilot already writes locally. No account, no telemetry, no background requests. Pricing manifests update daily; bundled copy is the fallback.'],
@@ -31,7 +31,7 @@ const stack = [
         <p class="ml-sub">Mallard reads Copilot's local usage logs and shows a live dashboard of spend, model usage, and where every credit goes. No sign-in, no telemetry.</p>
         <div class="ml-cta">
           <a class="ml-btn ml-btn-primary" href="/guide/getting-started">Get started</a>
-          <a class="ml-btn ml-btn-ghost" href="https://github.com/RedPandaMC/Mallard">View on GitHub</a>
+          <a class="ml-btn ml-btn-ghost" href="https://github.com/RelativelyUnknown/Mallard">View on GitHub</a>
         </div>
         <div class="ml-install">
           <span class="ml-install-cmd"><span class="ml-red">$</span> code --install-extension mallard</span>

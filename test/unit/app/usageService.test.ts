@@ -1,8 +1,9 @@
 import { strict as assert } from 'assert';
 import { UsageService } from '../../../src/extension-backend/app/UsageService';
-import type { IEventSnapshotReader, SnapshotSourceData } from '../../../src/extension-backend/store/EventReader';
+import type { ISnapshotReader } from '../../../src/extension-backend/app/SnapshotReader';
+import type { SnapshotSourceData } from '../../../src/extension-backend/domain/snapshotSource';
 import type { IngestService } from '../../../src/extension-backend/ingest/IngestService';
-import type { UserConfigStore } from '../../../src/extension-backend/app/UserConfigStore';
+import type { IConfigService } from '../../../src/extension-backend/app/ConfigService';
 import type { PricingService } from '../../../src/extension-backend/pricing/PricingService';
 import type { CurrencyService } from '../../../src/extension-backend/pricing/CurrencyService';
 import type { UsageSnapshot } from '../../../src/extension-backend/domain/types';
@@ -43,15 +44,16 @@ function fixtureData(): SnapshotSourceData {
 }
 
 function makeService(data: SnapshotSourceData) {
-  const reader: IEventSnapshotReader = {
-    readSnapshotCache: async () => data,
-    readFilteredSnapshot: async () => data,
+  const reader: ISnapshotReader = {
+    read: async () => data,
     creditsByBranch: async () => 0,
+    recentCredits: async () => undefined,
   };
   const pricing = {
     pricePerCredit: 0.04,
     currentManifest: undefined,
     tokenPrices: undefined,
+    onDidChange: () => ({ dispose() {} }),
   } as unknown as PricingService;
   const ingest = {
     getStatus: () => ({ kind: 'ok' as const }),
@@ -70,7 +72,7 @@ function makeService(data: SnapshotSourceData) {
       version: 1 as const,
     }),
     onDidChange: () => ({ dispose() {} }),
-  } as unknown as UserConfigStore;
+  } as unknown as IConfigService;
   const currency = { currentRates: () => ({}) } as unknown as CurrencyService;
   const svc = new UsageService(
     reader, pricing, ingest, userConfig, currency, undefined,
@@ -94,10 +96,10 @@ describe('UsageService — snapshot assembly (merged compute path)', () => {
     const realNow = Date.now;
     Date.now = () => NOW;
     try {
-      await svc.setFilter({}); // empty filter → readSnapshotCache
+      await svc.setFilter({}); // empty filter → all of history
       const fromCache = svc.current!;
 
-      await svc.setFilter({ models: ['claude-sonnet-4-5'] }); // → readFilteredSnapshot
+      await svc.setFilter({ models: ['claude-sonnet-4-5'] }); // → the filtered read
       const fromFiltered = svc.current!;
 
       assert.deepEqual(comparable(fromFiltered), comparable(fromCache));

@@ -6,9 +6,8 @@ import {
   fileKeyOf,
   parseTimestamp,
   flattenOtelAttributes,
-  splitCostSimple,
-  splitCostByBreakdown,
 } from '../../../src/extension-backend/ingest/connectorUtils';
+import { splitCostSimple } from '../../../src/extension-backend/domain/pricing';
 
 describe('connectorUtils', () => {
   describe('parseTimestamp() — OTel nanoseconds', () => {
@@ -214,37 +213,62 @@ describe('connectorUtils', () => {
       assert.equal(result.output, undefined);
     });
   });
+});
 
-  // ── splitCostByBreakdown ─────────────────────────────────────────────────────
-
-  describe('splitCostByBreakdown()', () => {
-    it('splits across all five categories proportionally', () => {
-      const tokens = { prompt: 100, completion: 100, cacheCreation: 100, cacheRead: 100, thinking: 100 };
-      const result = splitCostByBreakdown(5.0, tokens);
-      assert.ok(Math.abs((result.input ?? 0) - 1.0) < 1e-9);
-      assert.ok(Math.abs((result.output ?? 0) - 1.0) < 1e-9);
-      assert.ok(Math.abs((result.cache_creation ?? 0) - 1.0) < 1e-9);
-      assert.ok(Math.abs((result.cache_read ?? 0) - 1.0) < 1e-9);
-      assert.ok(Math.abs((result.thinking ?? 0) - 1.0) < 1e-9);
-    });
-
-    it('omits categories with zero tokens', () => {
-      const result = splitCostByBreakdown(1.0, { prompt: 500, completion: 500 });
-      assert.ok(result.input !== undefined);
-      assert.ok(result.output !== undefined);
-      assert.equal(result.cache_creation, undefined);
-      assert.equal(result.cache_read, undefined);
-      assert.equal(result.thinking, undefined);
-    });
-
-    it('returns empty object when all tokens are zero', () => {
-      assert.deepEqual(splitCostByBreakdown(1.0, {}), {});
-    });
-
-    it('handles single-category breakdown', () => {
-      const result = splitCostByBreakdown(2.0, { thinking: 1000 });
-      assert.ok(Math.abs((result.thinking ?? 0) - 2.0) < 1e-9);
-      assert.equal(result.input, undefined);
-    });
+describe('connectorUtils — values read from SQLite (bigint) and nanosecond epochs', () => {
+  it('num() takes a bigint and parseTimestamp() a bigint timestamp or nanosecond epoch, exactly', () => {
+    assert.equal(num(42n), 42);
+    assert.equal(parseTimestamp({ timestamp: 1_700_000_000_000n }), 1_700_000_000_000);
+    assert.equal(parseTimestamp({ startTimeUnixNano: 1_769_932_799_999_000_000n }), 1_769_932_799_999);
+    // Above 2^53 as text: divided as integers, so the millisecond is exact (a double would round it).
+    assert.equal(parseTimestamp({ startTimeUnixNano: '1769932799999999999' }), 1_769_932_799_999);
+    assert.equal(parseTimestamp({ startTimeUnixNano: 1_700_000_000_000_000_000 }), 1_700_000_000_000);
   });
+});
+
+describe('connectorUtils — non-finite and blank numbers', () => {
+  it('num() rejects Infinity and blank strings instead of coercing them', () => {
+    assert.equal(num(Infinity), undefined);
+    assert.equal(num(-Infinity), undefined);
+    assert.equal(num('Infinity'), undefined);
+    assert.equal(num(''), undefined);
+    assert.equal(num('   '), undefined);
+    assert.equal(num('1e999'), undefined);
+    assert.equal(num('12'), 12);
+  });
+
+  it('parseTimestamp() rejects an infinite or blank numeric timestamp', () => {
+    assert.equal(parseTimestamp({ timestamp: Infinity }), undefined);
+    assert.equal(parseTimestamp({ timestamp: '' }), undefined);
+    assert.equal(parseTimestamp({ startTimeUnixNano: '' }), undefined);
+    assert.equal(parseTimestamp({ startTimeUnixNano: Infinity }), undefined);
+  });
+});
+
+describe('parseTimestamp() — zone handling is host-TZ independent', () => {
+  const EPOCH = Date.UTC(2026, 0, 1, 12, 0, 0, 123);
+  for (const tz of ['UTC', 'America/Los_Angeles', 'Pacific/Auckland']) {
+    it(`TZ=${tz}`, () => {
+      const prev = process.env['TZ'];
+      process.env['TZ'] = tz;
+      try {
+        // Zone-less TIMESTAMP (UTC instant, no zone) and its ISO sibling.
+        assert.equal(parseTimestamp({ timestamp: '2026-01-01 12:00:00.123' }), EPOCH);
+        assert.equal(parseTimestamp({ timestamp: '2026-01-01T12:00:00.123' }), EPOCH);
+        assert.equal(parseTimestamp({ timestamp: '2026-01-01 12:00:00.123456' }), EPOCH);
+        // Explicit zones are honoured, in every notation JS emits.
+        assert.equal(parseTimestamp({ timestamp: '2026-01-01T12:00:00.123Z' }), EPOCH);
+        assert.equal(parseTimestamp({ timestamp: '2026-01-01T14:00:00.123+02:00' }), EPOCH);
+        assert.equal(parseTimestamp({ timestamp: '2026-01-01T14:00:00.123+0200' }), EPOCH);
+        assert.equal(parseTimestamp({ timestamp: '2026-01-01 04:00:00.123-08' }), EPOCH);
+        // Numeric text is epoch ms; a number is passed through.
+        assert.equal(parseTimestamp({ timestamp: '1767268800123' }), EPOCH);
+        assert.equal(parseTimestamp({ timestamp: EPOCH }), EPOCH);
+        assert.equal(parseTimestamp({ timestamp: 'garbage' }), undefined);
+      } finally {
+        if (prev === undefined) delete process.env['TZ'];
+        else process.env['TZ'] = prev;
+      }
+    });
+  }
 });

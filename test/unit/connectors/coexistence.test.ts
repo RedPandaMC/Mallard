@@ -1,154 +1,130 @@
 /**
  * Both Copilot and Claude Code connectors can be registered and run at once
  * (the extension does this by default via ConnectorRegistry in container.ts).
- * These tests confirm the two don't collide on identity — watermark keys,
- * event ids, or `source` tagging — and that a snapshot built from events
- * produced by both aggregates them correctly rather than one clobbering the
- * other.
+ * These tests confirm the two don't collide on identity — each file's read
+ * state, event ids, or `source` tagging — and that the store aggregates the
+ * events of both correctly rather than one clobbering the other.
  */
 import { strict as assert } from 'assert';
+import { promises as fs } from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { CopilotConnector } from '../../../src/extension-backend/ingest/CopilotConnector';
 import { ClaudeCodeConnector } from '../../../src/extension-backend/ingest/ClaudeCodeConnector';
 import { ConnectorRegistry } from '../../../src/extension-backend/ingest/ConnectorRegistry';
+import { NoopFsWatcher } from '../../../src/extension-backend/ingest/IFsWatcher';
 import type { IWorkspaceFolderMatcher } from '../../../src/extension-backend/ingest/WorkspaceFolderMatcher';
 import type { ParseContext } from '../../../src/extension-backend/ingest/otelParse';
-import type { PricingService } from '../../../src/extension-backend/pricing/PricingService';
-import type { IMetaStore as MetaStore } from '../../../src/extension-backend/store/MetaStore';
-import type { DuckDBFileReader } from '../../../src/extension-backend/store/DuckDBFileReader';
-import { buildSnapshot, SnapshotOptions } from '../snapshotFixture';
+import { SnapshotReader } from '../../../src/extension-backend/app/SnapshotReader';
+import { priceUsage } from '../../../src/extension-backend/domain/pricing';
+import { SqliteEventStore } from '../../../src/extension-backend/store/sqlite/SqliteEventStore';
+import { createIngestSink } from '../../../src/extension-backend/wiring/ingestSink';
+import { FROZEN } from '../../golden/frozen';
+
+/** The ingest keys and file lists use `/` on every platform (expandGlobs normalises Windows paths), so expectations built with path.join do too. */
+const fwd = (p: string): string => (path.sep === '\\' ? p.replace(/\\/g, '/') : p);
+
 
 const now = new Date('2026-01-15T10:00:00.000Z').getTime();
 const noopMatcher: IWorkspaceFolderMatcher = { resolve: () => undefined };
+const silent = { debug() {}, info() {}, warn() {}, error() {} };
 
-function makePricing(): PricingService {
-  return { pricePerCredit: 0.04, currentManifest: undefined } as unknown as PricingService;
-}
+const sink = { insert: async () => ({ fresh: [] }), listIngestState: async () => [], setIngestState: async () => {} };
+const ctx: ParseContext = { now };
 
-function makeMeta(store: Map<string, string>): MetaStore {
-  return {
-    get: async (key: string) => store.get(key) ?? null,
-    set: async (key: string, value: string) => {
-      store.set(key, value);
-    },
-  } as MetaStore;
-}
+const copilotLine = {
+  spanId: 'sp-1',
+  timestamp: '2026-01-15T10:00:00.000Z',
+  attributes: { 'gen_ai.request.model': 'gpt-4o', 'gen_ai.usage.input_tokens': 100, 'gen_ai.usage.output_tokens': 50 },
+};
+const claudeLine = {
+  type: 'assistant',
+  message: { id: 'msg_1', model: 'claude-sonnet-4-5-20250929', usage: { input_tokens: 200, output_tokens: 80 } },
+  requestId: 'req_1',
+  timestamp: '2026-01-15T10:01:00.000Z',
+};
 
-function makeCtx(overrides?: Partial<ParseContext>): ParseContext {
-  return { pricePerCredit: 0.04, now, ...overrides };
-}
-
-function opts(over: Partial<SnapshotOptions> = {}): SnapshotOptions {
-  return {
-    now,
-    currency: 'USD',
-    pricePerCredit: 0.04,
-    monthlyBudget: null,
-    includedCredits: 300,
-    filter: {},
-    source: 'local',
-    status: { kind: 'ok' },
-    authStatus: 'signed-out',
-    ...over,
-  };
+class DirClaude extends ClaudeCodeConnector {
+  constructor(private readonly dir: string, s: ConstructorParameters<typeof ClaudeCodeConnector>[0]) {
+    super(s, noopMatcher, new NoopFsWatcher(), silent);
+  }
+  protected override async discover() {
+    return { globs: [`${this.dir.replace(/\\/g, '/')}/**/*.jsonl`], allowedRoots: [this.dir], searchedDirs: [this.dir] };
+  }
 }
 
 describe('Copilot + Claude Code connector coexistence', () => {
-  it('use distinct connector ids and watermark keys even when sharing one MetaStore', async () => {
-    const metaStore = new Map<string, string>();
-    const meta = makeMeta(metaStore);
-    const copilot = new CopilotConnector(makePricing(), meta, {} as DuckDBFileReader, () => ({ kind: 'none', path: '' }));
-    const claudeCode = new ClaudeCodeConnector(makePricing(), meta, {} as DuckDBFileReader, noopMatcher);
+  let dir: string;
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mallard-coexist-'));
+  });
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  });
 
+  it('use distinct connector ids', () => {
+    const copilot = new CopilotConnector(sink, () => ({ kind: 'none', path: '' }));
+    const claudeCode = new ClaudeCodeConnector(sink, noopMatcher);
     assert.notEqual(copilot.id, claudeCode.id);
-
-    const copilotKey = (copilot as unknown as { watermarkKey: string }).watermarkKey;
-    const claudeKey = (claudeCode as unknown as { watermarkKey: string }).watermarkKey;
-    assert.notEqual(copilotKey, claudeKey);
-
-    // Writing a watermark for one connector must not be visible to the other,
-    // since both would otherwise think their logs were already fully read.
-    await meta.set(copilotKey, '1000');
-    assert.equal(await meta.get(claudeKey), null);
-    assert.equal(await meta.get(copilotKey), '1000');
   });
 
   it('ConnectorRegistry holds both without one replacing the other', () => {
-    const meta = makeMeta(new Map());
-    const copilot = new CopilotConnector(makePricing(), meta, {} as DuckDBFileReader, () => ({ kind: 'none', path: '' }));
-    const claudeCode = new ClaudeCodeConnector(makePricing(), meta, {} as DuckDBFileReader, noopMatcher);
-
+    const copilot = new CopilotConnector(sink, () => ({ kind: 'none', path: '' }));
+    const claudeCode = new ClaudeCodeConnector(sink, noopMatcher);
     const registry = new ConnectorRegistry().register(copilot).register(claudeCode).build();
-
     assert.equal(registry.length, 2);
     assert.deepEqual(registry.map((c) => c.id).sort(), ['claude-code', 'copilot']);
   });
 
   it('events mapped by each connector carry distinct source values and ids', () => {
-    const meta = makeMeta(new Map());
-    const copilot = new CopilotConnector(makePricing(), meta, {} as DuckDBFileReader, () => ({ kind: 'none', path: '' }));
-    const claudeCode = new ClaudeCodeConnector(makePricing(), meta, {} as DuckDBFileReader, noopMatcher);
-
-    const copilotEvent = copilot.mapRow(
-      {
-        timestamp: '2026-01-15T10:00:00.000Z',
-        attributes: {
-          'gen_ai.request.model': 'gpt-4o',
-          'gen_ai.usage.input_tokens': 100,
-          'gen_ai.usage.output_tokens': 50,
-        },
-      },
-      makeCtx(),
-    );
-    const claudeEvent = claudeCode.mapRow(
-      {
-        type: 'assistant',
-        message: { model: 'claude-sonnet-4', usage: { input_tokens: 200, output_tokens: 80 } },
-        timestamp: '2026-01-15T10:01:00.000Z',
-      },
-      makeCtx(),
-    );
-
-    assert.ok(copilotEvent);
-    assert.ok(claudeEvent);
+    const copilot = new CopilotConnector(sink, () => ({ kind: 'none', path: '' }));
+    const claudeCode = new ClaudeCodeConnector(sink, noopMatcher);
+    const copilotEvent = copilot.mapRow(copilotLine, ctx);
+    const claudeEvent = claudeCode.mapRow(claudeLine, ctx);
+    assert.ok(copilotEvent && claudeEvent);
     assert.equal(copilotEvent.source, 'local');
     assert.equal(claudeEvent.source, 'claude-code');
     assert.notEqual(copilotEvent.id, claudeEvent.id);
   });
 
-  it('a snapshot built from both connectors\' events aggregates each source correctly, not clobbered by the other', () => {
-    const meta = makeMeta(new Map());
-    const copilot = new CopilotConnector(makePricing(), meta, {} as DuckDBFileReader, () => ({ kind: 'none', path: '' }));
-    const claudeCode = new ClaudeCodeConnector(makePricing(), meta, {} as DuckDBFileReader, noopMatcher);
+  it('two connectors on one store keep their own files\' read state, and the store aggregates both sources', async () => {
+    const claudeDir = path.join(dir, 'claude');
+    await fs.mkdir(claudeDir);
+    await fs.writeFile(path.join(claudeDir, 's.jsonl'), `${JSON.stringify(claudeLine)}\n`);
+    const otel = path.join(dir, 'otel.jsonl');
+    await fs.writeFile(otel, `${JSON.stringify(copilotLine)}\n`);
 
-    const copilotEvent = copilot.mapRow(
-      {
-        timestamp: '2026-01-15T10:00:00.000Z',
-        attributes: {
-          'gen_ai.request.model': 'gpt-4o',
-          'gen_ai.usage.input_tokens': 100,
-          'gen_ai.usage.output_tokens': 50,
-        },
-      },
-      makeCtx(),
-    )!;
-    const claudeEvent = claudeCode.mapRow(
-      {
-        type: 'assistant',
-        message: { model: 'claude-sonnet-4', usage: { input_tokens: 200, output_tokens: 80 } },
-        timestamp: '2026-01-15T10:01:00.000Z',
-      },
-      makeCtx(),
-    )!;
+    const store = await SqliteEventStore.open(':memory:');
+    try {
+      const shared = createIngestSink(store, {}, silent);
+      const copilot = new CopilotConnector(shared, () => ({ kind: 'ndjson', path: otel }), [], new NoopFsWatcher(), silent);
+      const claudeCode = new DirClaude(claudeDir, shared);
+      await Promise.all([copilot.start(), claudeCode.start()]);
+      assert.equal(copilot.getStatus(), 'ok');
+      assert.equal(claudeCode.getStatus(), 'ok');
 
-    const events = [copilotEvent, claudeEvent];
-    const snap = buildSnapshot(events, { ...opts(), dimensionEvents: events });
+      // Each file has its own row: reading one never marks the other as read.
+      assert.deepEqual((await store.listIngestState()).map((s) => s.file).sort(), [otel, path.join(claudeDir, 's.jsonl')].map(fwd).sort());
+      const before = store.dataVersion();
+      await Promise.all([copilot.start(), claudeCode.start()]);
+      assert.equal(store.dataVersion(), before, 'a second pass finds nothing new');
 
-    // Both sources present, neither one overwrites the other.
-    assert.deepEqual(new Set(snap.allSources), new Set(['local', 'claude-code']));
-    // Both models present in the same window.
-    assert.deepEqual(new Set(snap.allModels), new Set(['gpt-4o', 'claude-sonnet-4']));
-    // Total today credits is the sum of both connectors' events, not just one.
-    const expectedTotalCredits = copilotEvent.credits + claudeEvent.credits;
-    assert.ok(Math.abs(snap.today.credits - expectedTotalCredits) < 1e-9);
+      const pricing = { snapshot: () => FROZEN };
+      const data = await new SnapshotReader(store, pricing).read({}, now);
+      assert.deepEqual(data.dims.sources, ['claude-code', 'local']);
+      assert.deepEqual(data.dims.models, ['claude-sonnet-4-5-20250929', 'gpt-4o']);
+      // Total credits are the sum of both connectors' events, not just one.
+      const rows: Array<Parameters<typeof priceUsage>[0]> = [];
+      for await (const chunk of store.exportRows()) rows.push(...chunk);
+      assert.equal(rows.length, 2);
+      const expected = rows.reduce((a, r) => a + priceUsage(r, FROZEN).credits, 0);
+      assert.ok(expected > 0);
+      assert.ok(Math.abs(data.totals.all.credits - expected) < 1e-9);
+      assert.equal(data.totals.all.eventCount, 2);
+      copilot.dispose();
+      claudeCode.dispose();
+    } finally {
+      await store.close();
+    }
   });
 });

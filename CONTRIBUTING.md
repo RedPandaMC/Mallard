@@ -28,7 +28,7 @@ bun run pretest        # compile-tests + compile + check-types + lint (runs befo
 
 ### Coverage gate
 
-`.c8rc.json` enforces 100% statement and line coverage with `check-coverage: true`. The gate runs in CI via `bun run test:coverage`. Files excluded from coverage: `extension.ts` and `container.ts` (covered by the real vscode-test integration suite) and `store/schema/**` (pure SQL/DDL).
+`.c8rc.json` enforces 100% statement and line coverage with `check-coverage: true`. The gate runs in CI via `bun run test:coverage`. Files excluded from coverage: `extension.ts` and `container.ts` (covered by the real vscode-test integration suite).
 
 If you add a new source file, it must have tests. If a branch is genuinely untestable (defensive catch, TypeScript exhaustiveness check, 24h timer callback), use a targeted `/* c8 ignore next N */` pragma with a comment explaining why.
 
@@ -55,4 +55,4 @@ bun run docs:build     # build the VitePress site
 bun run docs:dev       # preview locally
 ```
 
-Docs live in `docs/`. The footer reads `v1 · © 2026 RedPandaMC`.
+Docs live in `docs/`. The footer reads `v1 · © 2026 RelativelyUnknown`.

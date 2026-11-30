@@ -66,6 +66,32 @@ describe('GitHubSession — token resolution order', () => {
     assert.equal(await s.getToken(), undefined);
     s.dispose();
   });
+
+  it('remembers why an interactive sign-in gave no account, and forgets it after a success', async () => {
+    const warned: string[] = [];
+    const s = new GitHubSession(makeSecrets(), { debug() {}, info() {}, warn: (_t, m) => warned.push(m), error() {} });
+    auth.getSession = (() => Promise.reject(new Error('User did not consent to login.'))) as unknown as typeof auth.getSession;
+    assert.equal(await s.getToken(true), undefined);
+    assert.equal(s.lastSignInError(), 'User did not consent to login.');
+    assert.equal(warned.length, 1, 'an interactive failure is logged where the user can read it');
+
+    auth.getSession = (() => Promise.reject('no provider')) as unknown as typeof auth.getSession;
+    await s.getToken(true);
+    assert.equal(s.lastSignInError(), 'no provider', 'a non-Error rejection is stringified');
+
+    auth.getSession = (() => Promise.resolve({ accessToken: 't', account: { label: 'me' } })) as unknown as typeof auth.getSession;
+    assert.equal((await s.getToken(true))?.username, 'me');
+    assert.equal(s.lastSignInError(), undefined);
+    s.dispose();
+  });
+
+  it('keeps a silent failure out of the sign-in error', async () => {
+    auth.getSession = (() => Promise.reject(new Error('quiet'))) as unknown as typeof auth.getSession;
+    const s = new GitHubSession(makeSecrets(), { debug() {}, info() {}, warn() { throw new Error('must not warn'); }, error() {} });
+    assert.equal(await s.getToken(false), undefined);
+    assert.equal(s.lastSignInError(), undefined);
+    s.dispose();
+  });
 });
 
 describe('GitHubSession — needsPat()', () => {
@@ -124,40 +150,46 @@ describe('GitHubSession — onDidChangeSession listener', () => {
 });
 
 describe('GitHubSession — getOrg()', () => {
-  const ws = vscode.workspace as Mutable<typeof vscode.workspace>;
-  const origGetConfig = ws.getConfiguration;
-  afterEach(() => { ws.getConfiguration = origGetConfig; });
-
-  it('returns the workspace-scoped org when a folder is given', () => {
-    ws.getConfiguration = ((section: string, _scope?: unknown) => ({
-      get: (key: string) => (section === 'mallard' && key === 'githubBilling.org' ? 'ws-org' : undefined),
-      update: () => Promise.resolve(),
-    })) as unknown as typeof ws.getConfiguration;
+  it('returns the org set by configure(), trimmed, for every folder (the setting is user-level)', () => {
     const s = new GitHubSession(makeSecrets());
-    s.configure({ mode: 'vscode-session', org: 'config-org' });
-    assert.equal(s.getOrg({} as vscode.WorkspaceFolder), 'ws-org');
-    s.dispose();
-  });
-
-  it('falls back to the config-level org when no scope or no ws setting', () => {
-    ws.getConfiguration = (() => ({
-      get: () => undefined,
-      update: () => Promise.resolve(),
-    })) as unknown as typeof ws.getConfiguration;
-    const s = new GitHubSession(makeSecrets());
-    s.configure({ mode: 'vscode-session', org: 'config-org' });
+    s.configure({ mode: 'vscode-session', org: ' config-org ' });
     assert.equal(s.getOrg(), 'config-org');
-    assert.equal(s.getOrg({} as vscode.WorkspaceFolder), 'config-org');
+    assert.equal(s.getOrg({} as vscode.WorkspaceFolder), 'config-org', 'a workspace folder cannot change it');
     s.dispose();
   });
 
-  it('returns undefined when no org is configured anywhere', () => {
-    ws.getConfiguration = (() => ({
-      get: () => undefined,
-      update: () => Promise.resolve(),
-    })) as unknown as typeof ws.getConfiguration;
+  it('ignores a workspace-level mallard.githubBilling.org: only configure() decides', () => {
+    const ws = vscode.workspace as Mutable<typeof vscode.workspace>;
+    const orig = ws.getConfiguration;
+    ws.getConfiguration = (() => {
+      throw new Error('getOrg must not read the workspace configuration');
+    }) as unknown as typeof ws.getConfiguration;
+    try {
+      const s = new GitHubSession(makeSecrets());
+      s.configure({ mode: 'vscode-session', org: 'user-org' });
+      assert.equal(s.getOrg({} as vscode.WorkspaceFolder), 'user-org');
+      s.dispose();
+    } finally {
+      ws.getConfiguration = orig;
+    }
+  });
+
+  it('returns undefined when no org is configured (unset or blank)', () => {
     const s = new GitHubSession(makeSecrets());
     assert.equal(s.getOrg(), undefined);
+    s.configure({ mode: 'vscode-session' });
+    assert.equal(s.getOrg(), undefined);
+    s.configure({ mode: 'vscode-session', org: '  ' });
+    assert.equal(s.getOrg(), undefined);
+    s.dispose();
+  });
+
+  it('configure() fires onDidChange so the billing cache is dropped and refetched for the new org', () => {
+    const s = new GitHubSession(makeSecrets());
+    let fired = 0;
+    s.onDidChange(() => fired++);
+    s.configure({ mode: 'vscode-session', org: 'acme' });
+    assert.equal(fired, 1);
     s.dispose();
   });
 });

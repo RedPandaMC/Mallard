@@ -23,7 +23,8 @@ class HourlyTimelineChart extends ChartComponent {
   protected buildOption(s: UsageSnapshot): object {
     const { hours, peakHour } = s.chartData.hourlyTimeline;
     const t = readTheme();
-    const labels = hours.map((_, i) => (i % 6 === 0 ? `${i}h` : ''));
+    // A label every three hours; `interval: 0` below keeps ECharts from thinning them out to just 0h and 12h.
+    const labels = hours.map((_, i) => (i % 3 === 0 ? `${i}h` : ''));
     const data = hours.map((v, i) => ({
       value: Math.round(v * 100) / 100,
       itemStyle: {
@@ -47,12 +48,12 @@ class HourlyTimelineChart extends ChartComponent {
       xAxis: {
         type: 'category',
         data: labels,
-        axisLabel: { fontSize: 10 },
+        axisLabel: { fontSize: 10, interval: 0 },
         axisTick: { show: false },
       },
       yAxis: {
         type: 'value',
-        axisLabel: { show: false },
+        axisLabel: { fontSize: 10, formatter: (v: number) => formatCredits(v) },
         splitLine: { lineStyle: { color: t.border, opacity: 0.4 } },
       },
       series: [{ type: 'bar', data, barMaxWidth: 18 }],

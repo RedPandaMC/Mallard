@@ -4,7 +4,7 @@ import { withMermaid } from 'vitepress-plugin-mermaid';
 // NOTE: these URLs assume the GitHub repo has been renamed to "Mallard"
 // (Pages then serves the site at /Mallard/). The rename happens right after
 // this lands on main; until then the published docs link may 404 briefly.
-const site = 'https://redpandamc.github.io/Mallard';
+const site = 'https://relativelyunknown.github.io/Mallard';
 const ogImage = `${site}/brand/og-dark.png`;
 const desc = "Mallard reads Copilot's local usage logs and shows a live dashboard of spend, model usage, and where every credit goes. No telemetry by default; sign-in and export are opt-in.";
 
@@ -39,6 +39,7 @@ export default withMermaid(defineConfig({
     nav: [
       { text: 'Features',        link: '/guide/features' },
       { text: 'Getting Started', link: '/guide/getting-started' },
+      { text: 'Platforms',       link: '/guide/platforms' },
       { text: 'Configuration',   link: '/guide/configuration' },
       {
         text: 'Self-hosted',
@@ -55,6 +56,7 @@ export default withMermaid(defineConfig({
           { text: 'Commands',         link: '/reference/commands' },
           { text: 'Settings',         link: '/reference/settings' },
           { text: 'Alert Rules',      link: '/reference/alert-rules' },
+          { text: 'Pricing',          link: '/reference/pricing' },
           { text: 'Auth & Identity',  link: '/reference/extension-auth' },
           { text: 'Metrics Schema',   link: '/reference/metrics-schema' },
         ],
@@ -63,7 +65,7 @@ export default withMermaid(defineConfig({
     ],
 
     editLink: {
-      pattern: 'https://github.com/RedPandaMC/Mallard/edit/main/docs/:path',
+      pattern: 'https://github.com/RelativelyUnknown/Mallard/edit/main/docs/:path',
       text: 'Edit this page on GitHub',
     },
 
@@ -72,11 +74,11 @@ export default withMermaid(defineConfig({
       next: 'Next →',
     },
 
-    socialLinks: [{ icon: 'github', link: 'https://github.com/RedPandaMC/Mallard' }],
+    socialLinks: [{ icon: 'github', link: 'https://github.com/RelativelyUnknown/Mallard' }],
 
     footer: {
       message: `v1 · Built for VS Code · MIT License`,
-      copyright: '© 2026 RedPandaMC',
+      copyright: '© 2026 RelativelyUnknown',
     },
   },
 }));
