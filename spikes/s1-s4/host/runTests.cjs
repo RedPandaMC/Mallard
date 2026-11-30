@@ -21,7 +21,7 @@ const label = `${version}-${untrusted ? 'untrusted' : 'trusted'}${tag ? '-' + ta
 (async () => {
   const exe = await downloadAndUnzipVSCode({ version, cachePath: path.join(root, '.vscode-test') });
   // keep this path SHORT: newer VS Code puts a unix socket in user-data-dir (limit ~107 chars)
-  const scratch = path.join(process.env.SPIKE_TMP || os.tmpdir(), `v${Date.now().toString(36)}`);
+  const scratch = fs.mkdtempSync(path.join(process.env.SPIKE_TMP || os.tmpdir(), 'v-'));
   const userData = path.join(scratch, 'user-data');
   const extDir = path.join(scratch, 'extensions');
   const workspace = path.join(scratch, 'workspace');

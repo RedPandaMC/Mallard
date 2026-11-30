@@ -83,8 +83,10 @@ async function incremental(file) {
     const last = lines[999];
     const cut = Math.floor(last.length * 0.4);
     const head = `${lines.slice(0, 999).join('\n')}\n${last.slice(0, cut)}`;
-    fs.appendFileSync(file, head);
-    const sizeAfterAppend = fs.statSync(file).size;
+    const fdA = fs.openSync(file, 'a');
+    fs.writeSync(fdA, head);
+    const sizeAfterAppend = fs.fstatSync(fdA).size;
+    fs.closeSync(fdA);
     const expectNext = sizeAfterAppend - Buffer.byteLength(last.slice(0, cut));
     const stA = newState();
     const a0 = performance.now();
@@ -96,7 +98,9 @@ async function incremental(file) {
     if (sa.hits !== expectHits || sa.nextOffset !== expectNext) throw new Error(`incremental mismatch: hits ${sa.hits}/${expectHits} next ${sa.nextOffset}/${expectNext}`);
     offset = sa.nextOffset;
     // writer finishes the line
-    fs.appendFileSync(file, `${last.slice(cut)}\n`);
+    const fdB = fs.openSync(file, 'a');
+    fs.writeSync(fdB, `${last.slice(cut)}\n`);
+    fs.closeSync(fdB);
     const stB = newState();
     const b0 = performance.now();
     const sb = await scanFile(file, { startOffset: offset, needle: NEEDLE, onLine: (l) => consume(l.toString('utf8'), stB) });

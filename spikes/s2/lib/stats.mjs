@@ -55,8 +55,11 @@ export function machineInfo() {
 }
 
 /** Where scratch DBs / files go. Override with S2_TMP. */
+let privateBase;
 export function scratchDir(name) {
-  const base = process.env.S2_TMP ?? path.join(os.tmpdir(), 'mallard-s2');
+  // Unless S2_TMP is set, use one private (0700) directory per process instead of a predictable path in the shared temp dir.
+  privateBase ??= fs.mkdtempSync(path.join(os.tmpdir(), 'mallard-s2-'));
+  const base = process.env.S2_TMP ?? privateBase;
   const dir = path.join(base, name);
   fs.mkdirSync(dir, { recursive: true });
   return dir;

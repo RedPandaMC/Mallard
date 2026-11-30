@@ -639,7 +639,7 @@ if (want(7)) {
   {
     const { page } = await open('?animate=0');
     const d = await probe(page);
-    CHECK(S, 'animate:false removes the class; item transitions are none/0s', !d.animateClass && /^all|0s$/.test(d.itemTransition.split(' / ')[1] ?? ''), d);
+    CHECK(S, 'animate:false removes the class; item transitions are none/0s', !d.animateClass && /(?:^all|0s$)/.test(d.itemTransition.split(' / ')[1] ?? ''), d);
     await page.context().close();
   }
   {

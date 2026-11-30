@@ -28,7 +28,7 @@ function loadPlaywright() {
 (async () => {
   const { chromium } = loadPlaywright();
   const exe = await downloadAndUnzipVSCode({ version, cachePath: path.join(root, '.vscode-test') });
-  const scratch = path.join(process.env.SPIKE_TMP || os.tmpdir(), `u${Date.now().toString(36)}`);
+  const scratch = fs.mkdtempSync(path.join(process.env.SPIKE_TMP || os.tmpdir(), 'u-'));
   const userData = path.join(scratch, 'ud');
   const workspace = path.join(scratch, 'ws');
   const outDir = path.join(root, 'results', 'settings-ui');
