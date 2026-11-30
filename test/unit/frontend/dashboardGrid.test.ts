@@ -102,16 +102,16 @@ describe('dashboardGrid controller (with a fake engine)', () => {
       const next = defaultLayout();
       next.panels = next.panels.map((p) => {
         if (p.id === 'models') return { ...p, x: 3, y: 40 };
-        if (p.id === 'sankey') return { ...p, hidden: true };
+        if (p.id === 'category') return { ...p, hidden: true };
         if (p.id === 'repos') return { ...p, hidden: false };
         return p;
       });
       engine().calls.length = 0;
       grid.apply(next);
-      assert.deepEqual(engine().calls, ['unregister:sankey', 'add:repos', 'load:models']);
-      assert.equal(ctx.item('sankey').hidden, true);
+      assert.deepEqual(engine().calls, ['unregister:category', 'add:repos', 'load:models']);
+      assert.equal(ctx.item('category').hidden, true);
       assert.equal(ctx.item('repos').hidden, false);
-      assert.equal(ctx.hideBtn('sankey').getAttribute('aria-label'), 'Show Flow breakdown');
+      assert.equal(ctx.hideBtn('category').getAttribute('aria-label'), 'Show Spend by cost type');
       assert.equal(ctx.hideBtn('repos').getAttribute('aria-label'), 'Hide By repository');
       assert.equal(ctx.persisted.length, 0, 'a layout from the host never persists by itself');
     });
@@ -155,7 +155,7 @@ describe('dashboardGrid controller (with a fake engine)', () => {
       assert.equal(saved.version, 2);
       assert.equal(saved.panels.length, PANEL_IDS.length);
       assert.equal(panel(saved, 'daily').x, 1);
-      assert.deepEqual(hiddenIds(saved), ['repos', 'categoryTrend', 'tokens', 'billing', 'languages']);
+      assert.deepEqual(hiddenIds(saved), ['repos', 'categoryTrend', 'tokens', 'billing']);
       assert.deepEqual(panel(saved, 'repos'), panel(defaultLayout(), 'repos'), 'a hidden panel keeps its reserved rect');
     });
 
@@ -222,7 +222,7 @@ describe('dashboardGrid controller (with a fake engine)', () => {
     });
 
     it('hiddenPanels() lists the hidden panels with their titles, in layout order, and nothing else', () => {
-      assert.deepEqual(grid.hiddenPanels().map((p) => p.id), ['repos', 'categoryTrend', 'tokens', 'billing', 'languages']);
+      assert.deepEqual(grid.hiddenPanels().map((p) => p.id), ['repos', 'categoryTrend', 'tokens', 'billing']);
       assert.equal(grid.hiddenPanels()[0]!.title, 'By repository');
       const layout = defaultLayout();
       layout.panels.push({ id: 'from-the-future', x: 0, y: 99, w: 1, h: 7, hidden: true });
@@ -503,14 +503,14 @@ describe('dashboardGrid controller (with the real gridstack engine)', () => {
   it('lift, move and drop under real gravity: the neighbour is displaced, the saved layout is overlap-free', async () => {
     ctx.grip('weekday').focus();
     ctx.press(ctx.grip('weekday'), ' ');
-    ctx.press(ctx.grip('weekday'), 'ArrowRight'); // onto hourly (1,26)
+    ctx.press(ctx.grip('weekday'), 'ArrowRight'); // onto hourly (3,13)
     await sleep(5);
-    assert.equal(ctx.live(), 'Usage by weekday moved to column 2, row band 3. Displaced: Usage by hour.');
+    assert.equal(ctx.live(), 'Usage by weekday moved to column 4, row band 2. Displaced: Usage by hour.');
     ctx.press(ctx.grip('weekday'), ' ');
     await sleep(DEBOUNCE * 6);
     const saved = ctx.persisted.at(-1)!;
     const visible = saved.panels.filter((p) => !p.hidden);
-    assert.equal(panel(saved, 'weekday').x, 1);
+    assert.equal(panel(saved, 'weekday').x, 3);
     for (const [i, a] of visible.entries()) {
       for (const b of visible.slice(i + 1)) {
         const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;

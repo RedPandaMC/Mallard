@@ -5,15 +5,12 @@ import type { CostCategory, UsageSnapshot } from '../../../src/extension-backend
 import { escapeHtml } from '../../../src/extension-frontend/escapeHtml';
 import { mountDailyBars } from '../../../src/extension-frontend/charts/dailyBars';
 import { mountModelBreakdown } from '../../../src/extension-frontend/charts/modelBreakdown';
-import { mountSankey } from '../../../src/extension-frontend/charts/sankey';
 import { mountCategoryBreakdown } from '../../../src/extension-frontend/charts/categoryBreakdown';
-import { mountCumulativeArea } from '../../../src/extension-frontend/charts/cumulativeArea';
-import { mountWeekdayRadial } from '../../../src/extension-frontend/charts/weekdayRadial';
+import { mountWeekdayBars } from '../../../src/extension-frontend/charts/weekdayBars';
 import { mountRepoBreakdown } from '../../../src/extension-frontend/charts/repoBreakdown';
 import { mountCategoryTrend } from '../../../src/extension-frontend/charts/categoryTrend';
 import { mountTokensTimeline } from '../../../src/extension-frontend/charts/tokensTimeline';
 import { mountBillingItems } from '../../../src/extension-frontend/charts/billingItems';
-import { mountLanguageBreakdown } from '../../../src/extension-frontend/charts/languageBreakdown';
 import { mountRestrictionBanner } from '../../../src/extension-frontend/components/RestrictionBanner';
 import { tooltipOf } from './stubChart';
 
@@ -89,26 +86,6 @@ describe('chart tooltips never emit raw HTML from data', () => {
     assertInert(tooltipOf(h)([{ dataIndex: 0 }]), 'repoBreakdown');
   });
 
-  it('languageBreakdown: language key', () => {
-    const s = baseSnapshot();
-    s.byLanguage = [{ key: XSS, credits: 3, cost: 0.1, tokens: 30 }];
-    const h = mount(mountLanguageBreakdown);
-    h.update(s);
-    assertInert(tooltipOf(h)([{ dataIndex: 0 }]), 'languageBreakdown');
-  });
-
-  it('sankey: node names in both the node and the edge tooltip', () => {
-    const s = baseSnapshot();
-    s.sankeyLinks = [{ source: XSS, target: `to-${XSS}`, value: 4 }];
-    const h = mount(mountSankey);
-    h.update(s);
-    const fmt = tooltipOf(h);
-    assertInert(fmt({ dataType: 'node', name: XSS, value: 4 }), 'sankey/node');
-    const edge = fmt({ dataType: 'edge', name: 'x', value: 4, data: { source: XSS, target: `to-${XSS}`, value: 4 } });
-    assertInert(edge, 'sankey/edge');
-    assert.ok(edge.includes(`to-${ESCAPED}`), 'target escaped as well as source');
-  });
-
   it('billingItems: billing model and SKU (the label falls back from one to the other)', () => {
     const s = baseSnapshot();
     s.githubBilling = {
@@ -163,21 +140,12 @@ describe('chart tooltips never emit raw HTML from data', () => {
     assertInert(tooltipOf(h)([{ dataIndex: 0 }]), 'dailyBars');
   });
 
-  it('cumulativeArea: date label', () => {
-    const s = baseSnapshot();
-    s.chartData.dailyBars.points = [{ date: XSS, credits: 3, cost: 0.1, colorIndex: 0 }];
-    s.chartData.dailyBars.cumulativeCosts = [0.1];
-    const h = mount(mountCumulativeArea);
-    h.update(s);
-    assertInert(tooltipOf(h)([{ dataIndex: 0 }]), 'cumulativeArea');
-  });
-
-  it('weekdayRadial: item name', () => {
+  it('weekdayBars: item name', () => {
     const s = baseSnapshot();
     s.chartData.weekdayBreakdown = { totals: [1, 2, 3, 4, 5, 6, 7], peak: 6 };
-    const h = mount(mountWeekdayRadial);
+    const h = mount(mountWeekdayBars);
     h.update(s);
-    assertInert(tooltipOf(h)({ name: XSS, value: 3 }), 'weekdayRadial');
+    assertInert(tooltipOf(h)({ name: XSS, value: 3 }), 'weekdayBars');
   });
 });
 

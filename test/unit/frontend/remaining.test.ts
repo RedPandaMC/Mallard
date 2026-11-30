@@ -3,7 +3,6 @@ import { buildSnapshot } from '../snapshotFixture';
 import { makeEvent } from '../helpers';
 import type { UsageSnapshot } from '../../../src/extension-backend/domain/types';
 import { mountDailyBars } from '../../../src/extension-frontend/charts/dailyBars';
-import { mountCumulativeArea } from '../../../src/extension-frontend/charts/cumulativeArea';
 import { mountModelBreakdown } from '../../../src/extension-frontend/charts/modelBreakdown';
 import { mountFilterBar } from '../../../src/extension-frontend/components/FilterBar';
 import { resetFilterSync } from '../../../src/extension-frontend/filterSync';
@@ -94,25 +93,6 @@ describe('charts — projected pace, focus dimming, onModelClick', () => {
     const cleared = lastOption(h).series![0]!.data as StubDatum[];
     assert.ok(cleared.every((d) => d.itemStyle === undefined), 'clearing focus restores every bar');
     assert.equal(lastOption(h).yAxis!.axisLabel!.color!('gpt-4o'), readTheme().fg, 'with no focus every label has a colour too');
-    el.remove();
-  });
-});
-
-describe('cumulativeArea — no budget branch', () => {
-  it('renders without a budget line when monthlyBudget is 0, and with one when a budget is set', () => {
-    const el = document.createElement('div');
-    document.body.appendChild(el);
-    const h = mountCumulativeArea(el);
-    const snap = richSnapshot();
-    // Override budget.monthly to null so the markLine ternary takes the false branch
-    h.update({
-      ...snap,
-      budget: { ...snap.budget, monthly: null },
-    });
-    assert.equal(lastOption(h).series![0]!.markLine, undefined);
-
-    h.update({ ...snap, budget: { ...snap.budget, monthly: 80 } });
-    assert.deepEqual(lastOption(h).series![0]!.markLine!.data, [{ yAxis: 80 }]);
     el.remove();
   });
 });

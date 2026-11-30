@@ -16,18 +16,15 @@ import {
   modelBreakdownChanged,
 } from '../chartDiff';
 import { mountDailyBars } from './dailyBars';
-import { mountCumulativeArea } from './cumulativeArea';
 import { mountModelBreakdown } from './modelBreakdown';
-import { mountSankey } from './sankey';
 import { mountCategoryBreakdown } from './categoryBreakdown';
 import { mountHeatmap } from './heatmap';
 import { mountHourlyTimeline } from './hourlyTimeline';
-import { mountWeekdayRadial } from './weekdayRadial';
+import { mountWeekdayBars } from './weekdayBars';
 import { mountRepoBreakdown } from './repoBreakdown';
 import { mountCategoryTrend } from './categoryTrend';
 import { mountTokensTimeline } from './tokensTimeline';
 import { mountBillingItems } from './billingItems';
-import { mountLanguageBreakdown } from './languageBreakdown';
 
 /** Per-render context beyond the snapshot itself. */
 export interface RenderCtx {
@@ -107,14 +104,6 @@ export const CHART_REGISTRY: readonly ChartDef[] = [
     usesFocus: true,
   },
   {
-    id: 'sankey', tier: 'stock', icon: 'codicon-type-hierarchy-sub',
-    title: 'Flow breakdown', bodyId: 'chart-sankey', ariaLabel: 'Model to surface flow',
-    mount: (el) => plain(mountSankey(el)),
-    select: (s) => [s.sankeyLinks, s.allModels, s.allSurfaces],
-    isDirty: changed,
-    noData: (s) => s.sankeyLinks.length === 0,
-  },
-  {
     id: 'category', tier: 'stock', icon: 'codicon-pie-chart',
     title: 'Spend by cost type', bodyId: 'chart-category', ariaLabel: 'Spend by cost type',
     mount: (el) => plain(mountCategoryBreakdown(el)),
@@ -123,16 +112,9 @@ export const CHART_REGISTRY: readonly ChartDef[] = [
     noData: (s) => !s.chartData.categoryBreakdown.available,
   },
   {
-    id: 'cumulative', tier: 'stock', icon: 'codicon-graph-line',
-    title: 'Cumulative spend', bodyId: 'chart-cumulative', ariaLabel: 'Cumulative spend over the month',
-    mount: (el) => plain(mountCumulativeArea(el)),
-    select: (s) => s.chartData.dailyBars,
-    isDirty: (a, b) => dailyBarsChanged(a as never, b as never),
-  },
-  {
     id: 'weekday', tier: 'stock', icon: 'codicon-pulse',
     title: 'Usage by weekday', bodyId: 'chart-weekday', ariaLabel: 'Usage by weekday',
-    mount: (el) => plain(mountWeekdayRadial(el)),
+    mount: (el) => plain(mountWeekdayBars(el)),
     select: (s) => s.chartData.weekdayBreakdown,
     isDirty: changed,
     noData: (s) => s.chartData.weekdayBreakdown.totals.every((v) => v === 0),
@@ -168,14 +150,6 @@ export const CHART_REGISTRY: readonly ChartDef[] = [
     select: (s) => s.chartData.tokensDaily,
     isDirty: changed,
     noData: (s) => !s.chartData.tokensDaily.tokens.some((v) => v > 0),
-  },
-  {
-    id: 'languages', tier: 'extra', icon: 'codicon-code',
-    title: '≈ By language', bodyId: 'chart-languages', ariaLabel: 'Spend by detected language',
-    mount: (el) => plain(mountLanguageBreakdown(el)),
-    select: (s) => s.byLanguage,
-    isDirty: changed,
-    noData: (s) => !s.byLanguage.some((l) => l.key !== 'unknown' && (l.credits > 0 || l.cost > 0)),
   },
   {
     id: 'billing', tier: 'extra', icon: 'codicon-credit-card',

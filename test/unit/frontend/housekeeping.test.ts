@@ -36,10 +36,10 @@ function richSnapshot(): UsageSnapshot {
 }
 
 describe('screen-reader chart descriptions', () => {
-  it('cover every registered chart body (13), so no aria-describedby target is left empty', () => {
+  it('cover every registered chart body (10), so no aria-describedby target is left empty', () => {
     const described = Object.keys(describeCharts(richSnapshot())).sort();
     assert.deepEqual(described, CHART_REGISTRY.map((d) => d.bodyId).sort());
-    assert.equal(described.length, 13);
+    assert.equal(described.length, 10);
   });
 
   it('are short, non-empty sentences with the headline numbers for a populated snapshot', () => {
@@ -50,27 +50,22 @@ describe('screen-reader chart descriptions', () => {
     }
     assert.match(d['chart-models']!, /Top model: gpt-4o/);
     assert.match(d['chart-repos']!, /acme\/app/);
-    assert.match(d['chart-languages']!, /typescript/);
     assert.match(d['chart-billing']!, /gpt-4o/);
     assert.match(d['chart-category-trend']!, /input, output/);
     assert.match(d['chart-tokens']!, /tokens on /);
-    assert.match(d['chart-sankey']!, / to /);
-    assert.match(d['chart-cumulative']!, /Cumulative spend over \d+ days/);
     assert.match(d['chart-weekday']!, /Busiest day: (Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day/);
   });
 
   it('say so plainly when a chart has nothing to show', () => {
     const empty = richSnapshot();
-    empty.sankeyLinks = [];
     empty.byRepo = [];
-    empty.byLanguage = [{ key: 'unknown', credits: 1, cost: 0.04, tokens: 10 }];
     delete empty.githubBilling;
     empty.chartData.categoryTrend = { dates: [], series: [], available: false };
     empty.chartData.tokensDaily = { dates: [], tokens: [], events: [] };
     empty.chartData.weekdayBreakdown = { totals: [0, 0, 0, 0, 0, 0, 0], peak: 0 };
     empty.chartData.dailyBars = { ...empty.chartData.dailyBars, points: [], cumulativeCosts: [] };
     const d = describeCharts(empty);
-    for (const id of ['chart-sankey', 'chart-repos', 'chart-languages', 'chart-billing', 'chart-category-trend', 'chart-tokens', 'chart-weekday', 'chart-cumulative', 'chart-daily']) {
+    for (const id of ['chart-repos', 'chart-billing', 'chart-category-trend', 'chart-tokens', 'chart-weekday', 'chart-daily']) {
       assert.match(d[id]!, /No data/, id);
     }
   });
@@ -109,29 +104,25 @@ describe('screen-reader chart descriptions — empty and ragged inputs', () => {
     assert.match(d['chart-tokens']!, /Peak: 7 tokens on an unknown day\./);
   });
 
-  it('treats a zero-valued top repository, language and billing item as "No data", and names a billing item by its fallbacks', () => {
+  it('treats a zero-valued top repository and billing item as "No data", and names a billing item by its fallbacks', () => {
     const snap = richSnapshot();
     snap.byRepo = [{ key: 'acme/zero', credits: 0, cost: 0, tokens: 0 }];
-    snap.byLanguage = [{ key: 'rust', credits: 0, cost: 0, tokens: 0 }];
     snap.githubBilling = {
       quota: null, fetchedAt: 1, totalNetAmount: 0,
       items: [{ model: '', sku: 'copilot', grossAmount: 0, netAmount: 0, grossQuantity: 1 }],
     };
     const zero = describeCharts(snap);
     assert.equal(zero['chart-repos'], 'Spend by repository. No data.');
-    assert.equal(zero['chart-languages'], 'Spend by detected language. No data.');
     assert.equal(zero['chart-billing'], 'GitHub billing line items. No data.');
 
-    // Cost-only repo/language and gross-only billing still count as data.
+    // A cost-only repo and gross-only billing still count as data.
     snap.byRepo = [{ key: 'acme/costly', credits: 0, cost: 3, tokens: 0 }];
-    snap.byLanguage = [{ key: 'rust', credits: 0, cost: 2, tokens: 0 }];
     snap.githubBilling = {
       quota: null, fetchedAt: 1, totalNetAmount: 0,
       items: [{ model: '', sku: '', grossAmount: 2, netAmount: 0, grossQuantity: 1 }],
     };
     const d = describeCharts(snap);
     assert.match(d['chart-repos']!, /Top repository: acme\/costly/);
-    assert.match(d['chart-languages']!, /Top language: rust/);
     assert.match(d['chart-billing']!, /Largest: unknown at /);
   });
 });

@@ -1,11 +1,10 @@
 import * as echarts from 'echarts/core';
-import { BarChart, LineChart, SankeyChart, PieChart } from 'echarts/charts';
+import { BarChart, LineChart, PieChart } from 'echarts/charts';
 import {
   GridComponent,
   TooltipComponent,
   LegendComponent,
   MarkLineComponent,
-  PolarComponent,
 } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 
@@ -21,13 +20,11 @@ import { buildEChartsTheme, readTheme } from '../theme';
 echarts.use([
   BarChart,
   LineChart,
-  SankeyChart,
   PieChart,
   GridComponent,
   TooltipComponent,
   LegendComponent,
   MarkLineComponent,
-  PolarComponent,
   CanvasRenderer,
 ]);
 

@@ -6,16 +6,13 @@ import { mountDailyBars } from '../../../src/extension-frontend/charts/dailyBars
 import { mountModelBreakdown } from '../../../src/extension-frontend/charts/modelBreakdown';
 import { mountHourlyTimeline } from '../../../src/extension-frontend/charts/hourlyTimeline';
 import { mountHeatmap } from '../../../src/extension-frontend/charts/heatmap';
-import { mountSankey } from '../../../src/extension-frontend/charts/sankey';
 import { mountCategoryBreakdown } from '../../../src/extension-frontend/charts/categoryBreakdown';
-import { mountWeekdayRadial } from '../../../src/extension-frontend/charts/weekdayRadial';
-import { mountCumulativeArea } from '../../../src/extension-frontend/charts/cumulativeArea';
+import { mountWeekdayBars } from '../../../src/extension-frontend/charts/weekdayBars';
 import { applyTheme, initChart } from '../../../src/extension-frontend/charts/echarts';
 import { mountRepoBreakdown } from '../../../src/extension-frontend/charts/repoBreakdown';
 import { mountCategoryTrend } from '../../../src/extension-frontend/charts/categoryTrend';
 import { mountTokensTimeline } from '../../../src/extension-frontend/charts/tokensTimeline';
 import { mountBillingItems } from '../../../src/extension-frontend/charts/billingItems';
-import { mountLanguageBreakdown } from '../../../src/extension-frontend/charts/languageBreakdown';
 import { CHART_REGISTRY } from '../../../src/extension-frontend/charts/registry';
 import { defaultLayout, PANEL_IDS } from '../../../src/extension-backend/domain/layout';
 import { lastOption, seriesValues } from './stubChart';
@@ -65,10 +62,8 @@ describe('charts — mount + update without throwing', () => {
     ['modelBreakdown', mountModelBreakdown],
     ['hourlyTimeline', mountHourlyTimeline],
     ['heatmap', mountHeatmap],
-    ['sankey', mountSankey],
     ['categoryBreakdown', mountCategoryBreakdown],
-    ['weekdayRadial', mountWeekdayRadial],
-    ['cumulativeArea', mountCumulativeArea],
+    ['weekdayBars', mountWeekdayBars],
   ] as const;
 
   for (const [name, mount] of chartMounts) {
@@ -163,19 +158,6 @@ describe('extra charts', () => {
     const s = makeSnapshot();
     s.chartData.tokensDaily = { dates: ['01-01', '01-02'], tokens: [1500, 0], events: [3, 0] };
     c.update(s);
-  });
-
-  it('language breakdown renders detected languages and hides unknown-only data', () => {
-    const el = document.createElement('div');
-    const c = mountLanguageBreakdown(el);
-    const s = makeSnapshot();
-    s.byLanguage = [
-      { key: 'typescript', credits: 9, cost: 0.36, tokens: 900 },
-      { key: 'unknown', credits: 5, cost: 0.2, tokens: 500 },
-    ];
-    c.update(s);
-    s.byLanguage = [{ key: 'unknown', credits: 5, cost: 0.2, tokens: 500 }];
-    c.update(s); // unknown-only — clears, must not throw
   });
 
   it('billing items renders signed-in data and clears when signed out', () => {
@@ -280,18 +262,6 @@ describe('chart tooltip formatter edge cases', () => {
     assert.match(texts, /unknown/);
   });
 
-  it('language breakdown: empty params and unknown index', () => {
-    const el = document.createElement('div');
-    const c = mountLanguageBreakdown(el);
-    const s = makeSnapshot();
-    s.byLanguage = [{ key: 'typescript', credits: 9, cost: 0.36, tokens: 900 }];
-    c.update(s);
-    const fmt = tooltipOf(c);
-    assert.equal(fmt([]), '');
-    assert.equal(fmt([{ dataIndex: 99 }]), '');
-    assert.match(fmt([{ dataIndex: 0 }]), /typescript/);
-  });
-
   it('tokens timeline: empty params and a real index', () => {
     const el = document.createElement('div');
     const c = mountTokensTimeline(el);
@@ -331,11 +301,9 @@ describe('chart registry — noData over a data-rich snapshot', () => {
   it('every noData predicate sees both empty and populated data', () => {
     const empty = makeSnapshot();
     empty.byRepo = [];
-    empty.byLanguage = [];
 
     const rich = makeSnapshot();
     rich.byRepo = [{ key: 'org/app', credits: 3, cost: 0.1, tokens: 30 }];
-    rich.byLanguage = [{ key: 'python', credits: 2, cost: 0.08, tokens: 20 }];
     rich.chartData.tokensDaily = { dates: ['01-01'], tokens: [10], events: [1] };
     rich.chartData.categoryTrend = { dates: ['01-01'], series: [{ category: 'input', costs: [1] }], available: true };
     rich.githubBilling = {
@@ -347,7 +315,7 @@ describe('chart registry — noData over a data-rich snapshot', () => {
       if (!def.noData) continue;
       assert.equal(typeof def.noData(rich), 'boolean', def.id);
       assert.equal(typeof def.noData(empty), 'boolean', def.id);
-      if (['repos', 'languages', 'tokens', 'billing', 'categoryTrend'].includes(def.id)) {
+      if (['repos', 'tokens', 'billing', 'categoryTrend'].includes(def.id)) {
         assert.equal(def.noData(rich), false, `${def.id} should have data`);
       }
     }
@@ -366,10 +334,6 @@ describe('extra charts — high-contrast + fallback branches', () => {
       const s = makeSnapshot();
       s.currency = '';
       s.byRepo = [{ key: 'org/app', credits: 3, cost: 0.1, tokens: 30, heuristicShare: 0 }];
-      s.byLanguage = [
-        { key: 'python', credits: 2, cost: 0.08, tokens: 20 },
-        { key: 'unknown', credits: 1, cost: 0.04, tokens: 10 },
-      ];
       s.chartData.tokensDaily = { dates: ['01-01', '01-02'], tokens: [10, 10], events: [1, 2] };
       s.chartData.categoryTrend = {
         dates: ['01-01'],
@@ -382,7 +346,7 @@ describe('extra charts — high-contrast + fallback branches', () => {
       };
 
       for (const mount of [
-        mountRepoBreakdown, mountLanguageBreakdown, mountTokensTimeline,
+        mountRepoBreakdown, mountTokensTimeline,
         mountCategoryTrend, mountBillingItems,
       ]) {
         const el = document.createElement('div');

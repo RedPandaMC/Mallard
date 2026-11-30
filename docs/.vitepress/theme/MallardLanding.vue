@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const features = [
-  ['01', 'Spend dashboard', 'KPI cards for today, MTD, and projected month-end. 30-day bar chart with pace line, model breakdown, and a Sankey flow from model to surface (chat, inline, agent, edit).'],
+  ['01', 'Spend dashboard', 'KPI cards for today, MTD, and projected month-end. 30-day bar chart with pace line, a GitHub-style activity heatmap, model breakdown, and when-you-spend bars by weekday and hour.'],
   ['02', 'Budget gauge', 'Set a monthly USD budget and included-credits allowance. The gauge colours at 80% and 100%. Projected month-end recalculates every snapshot.'],
   ['03', 'Custom alert rules', 'A flat list in your settings: one metric, one comparison and one cooldown per rule, over spend, forecast, velocity, the last 7 days, branch, model and repo. Cooldowns survive reloads.'],
   ['04', 'Restriction popups', 'A Dismiss/Snooze popup when a rule fires, with a one-click path to disable Mallard itself. Nothing is ever disabled automatically. Simulate first to see what would fire before enabling.'],

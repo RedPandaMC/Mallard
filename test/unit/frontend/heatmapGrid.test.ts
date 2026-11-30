@@ -129,4 +129,67 @@ describe('heatmap — GitHub-style DOM grid', () => {
       el.remove();
     });
   });
+
+  describe('square cells', () => {
+    // jsdom does no layout: stand in for a panel of a given size.
+    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+    const saved = ['clientWidth', 'clientHeight'].map((k) => [k, Object.getOwnPropertyDescriptor(proto, k)] as const);
+    let size = { w: 0, h: 0 };
+    beforeEach(() => {
+      Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => size.w });
+      Object.defineProperty(proto, 'clientHeight', { configurable: true, get: () => size.h });
+    });
+    afterEach(() => {
+      for (const [k, d] of saved) {
+        if (d) Object.defineProperty(proto, k, d);
+        else delete proto[k];
+      }
+    });
+
+    const cellOf = (el: HTMLElement): string => el.style.getPropertyValue('--hm-cell');
+    const mount = (): { el: HTMLElement; h: ReturnType<typeof mountHeatmap> } => {
+      const now = Date.now();
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      const h = mountHeatmap(el);
+      h.update(snapshotAt(now, [{ ts: now, credits: 100 }]));
+      return { el, h };
+    };
+
+    it('one side length drives every column and row, so cells are square whatever the panel', () => {
+      const { el } = mount();
+      const grid = el.querySelector<HTMLElement>('.wv-heatmap-grid')!;
+      assert.match(grid.style.gridTemplateColumns, /^repeat\(\d+, var\(--hm-cell\)\)$/);
+      assert.equal(grid.style.gridTemplateRows, 'repeat(7, var(--hm-cell))');
+      assert.equal(cellOf(el), '11px', 'a panel with no measurable size gets the default side');
+      el.remove();
+    });
+
+    it('takes the largest side that fits the height and, where it can, the whole year in the width', () => {
+      const { el, h } = mount();
+      const columns = Number(/repeat\((\d+),/.exec(el.querySelector<HTMLElement>('.wv-heatmap-grid')!.style.gridTemplateColumns)![1]);
+      const byWidth = (w: number): number => Math.floor((w - 30 - (columns - 1) * 3) / columns);
+
+      size = { w: 800, h: 400 }; // width is the limit: all the weeks fit
+      h.resize();
+      assert.equal(cellOf(el), `${byWidth(800)}px`);
+
+      size = { w: 3000, h: 400 }; // roomy: capped at the largest side
+      h.resize();
+      assert.equal(cellOf(el), '20px');
+
+      size = { w: 200, h: 400 }; // narrow: keeps a readable minimum and scrolls sideways
+      h.resize();
+      assert.equal(cellOf(el), '9px');
+
+      size = { w: 3000, h: 100 }; // short: seven rows cannot fit smaller than the minimum
+      h.resize();
+      assert.equal(cellOf(el), '9px');
+
+      size = { w: 3000, h: 150 }; // height is the limit: floor((150 - 32 - 18) / 7)
+      h.resize();
+      assert.equal(cellOf(el), '14px');
+      el.remove();
+    });
+  });
 });

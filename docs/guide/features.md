@@ -14,8 +14,9 @@ Open from the activity bar icon or **Mallard: Open Dashboard**. The dashboard sh
 - **Spend gauge**: credits used against your included allowance, with severity colouring at 80% and 100% of budget
 - **30-day bar chart**: daily spend with a projected-pace line and previous-period comparison bars
 - **Model breakdown**: top models by credits
-- **Sankey flow chart**: credits from each model to each surface (chat, inline, agent, edit)
+- **Activity heatmap**: a year of days as square cells, GitHub-style, with month ticks; it opens on the newest week
 - **Cost-type chart**: input vs output token spend (plus cache and thinking categories for Claude Code sessions). Categories with no attributed spend are hidden — a reserved `tool` category exists in the schema but no local log source produces it yet.
+- **Usage by weekday** and **by hour**: when in the week and the day the spend happens, as plain bars with value axes
 
 A pop-out button opens the same view as a full editor tab.
 
@@ -27,7 +28,6 @@ Four more charts sit behind the **Add chart** button, hidden until you want them
 - **Cost categories over time** — a stacked view of input/output/cache/thinking/tool cost per day, showing how the mix shifts.
 - **Tokens over time** — daily token volume, with request counts in the tooltip.
 - **GitHub billing items** — net amount per model/SKU from the billing API (needs sign-in).
-- **≈ By language** — spend per programming language, detected from the active editor the same way the repo heuristic works (live events only, never backfill). The `≈` in the title is deliberate: treat it as directional.
 
 Added charts behave like the stock ones: drag, resize and hide them like any other panel.
 

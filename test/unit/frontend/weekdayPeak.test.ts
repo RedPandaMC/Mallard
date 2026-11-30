@@ -2,7 +2,7 @@ import { strict as assert } from 'assert';
 import { buildSnapshot } from '../snapshotFixture';
 import { makeEvent } from '../helpers';
 import type { UsageSnapshot, WeekdayData } from '../../../src/extension-backend/domain/types';
-import { mountWeekdayRadial } from '../../../src/extension-frontend/charts/weekdayRadial';
+import { mountWeekdayBars } from '../../../src/extension-frontend/charts/weekdayBars';
 import { readTheme } from '../../../src/extension-frontend/theme';
 import { lastOption, StubDatum } from './stubChart';
 
@@ -23,7 +23,7 @@ function snapshotWith(weekday: WireWeekday): UsageSnapshot {
 
 /** Display-order (Mon..Sun) indices of the bars drawn in the accent colour. */
 function highlighted(weekday: WireWeekday): number[] {
-  const h = mountWeekdayRadial(document.createElement('div'));
+  const h = mountWeekdayBars(document.createElement('div'));
   h.update(snapshotWith(weekday));
   const accent = readTheme().accent;
   const bars = lastOption(h).series![0]!.data as StubDatum[];
@@ -31,7 +31,7 @@ function highlighted(weekday: WireWeekday): number[] {
   return bars.flatMap((d, i) => (d.itemStyle?.color === accent ? [i] : []));
 }
 
-describe('weekdayRadial peak highlight', () => {
+describe('weekdayBars peak highlight', () => {
   // totals are Sun=0 … Sat=6; the chart displays Mon=0 … Sun=6.
   const totals = [1, 2, 3, 4, 5, 6, 7];
 

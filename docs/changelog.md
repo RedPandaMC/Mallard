@@ -26,6 +26,13 @@
 
 ### Changed
 
+- **Charts: fewer, clearer.** The activity heatmap now draws square cells at any panel size
+  with GitHub-style month ticks. Removed: *Flow breakdown* (a Sankey that was nearly always
+  one model to one surface, nothing By model does not say), *Cumulative spend* (the same
+  data as the daily bars and the Projected card), and *By language* (a guess from the active
+  editor, labelled ≈). Reworked: *Usage by weekday* is seven plain bars instead of a radial
+  chart, and *Usage by hour* labels every third hour with a value axis. A saved layout that
+  mentions a removed panel keeps working; the panel just no longer appears.
 - **`mallard.dailyCreditAlert` is off by default (0).** A fixed 50-credit daily limit
   tripped on a normal Claude Code day; set it to the limit that suits your plan.
 - **Token prices work offline from the first start, with no API key.** A snapshot of

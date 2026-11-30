@@ -41,25 +41,9 @@ export function describeCharts(snapshot: UsageSnapshot): Record<string, string> 
     ? `Model breakdown. Top model: ${topModel} with ${formatCredits(modelBreakdown.credits[0] ?? 0)} cr.`
     : 'Model breakdown. No data.';
 
-  const sankey = snapshot.sankeyLinks;
-  const topFlow = sankey.reduce<(typeof sankey)[number] | null>(
-    (best, l) => (best === null || l.value > best.value ? l : best),
-    null,
-  );
-  out['chart-sankey'] = topFlow
-    ? `Model to surface flow, ${sankey.length} flows. Largest: ${topFlow.source} to ${topFlow.target}, ${formatCredits(topFlow.value)} cr.`
-    : 'Model to surface flow. No data.';
-
   out['chart-category'] = categoryBreakdown.available
     ? `Cost by category: ${categoryBreakdown.categories.map((c, i) => `${c} ${formatMoney(categoryBreakdown.costs[i] ?? 0, currency)}`).join(', ')}.`
     : 'Cost category breakdown unavailable.';
-
-  const cumulative = dailyBars.cumulativeCosts;
-  const lastCumulative = cumulative[cumulative.length - 1];
-  const lastDay = dailyBars.points[dailyBars.points.length - 1];
-  out['chart-cumulative'] = lastCumulative !== undefined && lastDay
-    ? `Cumulative spend over ${cumulative.length} days, reaching ${formatMoney(lastCumulative, currency)} on ${lastDay.date}.`
-    : 'Cumulative spend. No data.';
 
   const weekdayPeak = peakOf(chartData.weekdayBreakdown.totals);
   out['chart-weekday'] = weekdayPeak
@@ -85,11 +69,6 @@ export function describeCharts(snapshot: UsageSnapshot): Record<string, string> 
   out['chart-tokens'] = tokenPeak
     ? `Token volume over time. Peak: ${formatTokens(tokenPeak.value)} tokens on ${tokens.dates[tokenPeak.index] ?? 'an unknown day'}.`
     : 'Token volume over time. No data.';
-
-  const topLanguage = snapshot.byLanguage.find((l) => l.key !== 'unknown');
-  out['chart-languages'] = topLanguage && (topLanguage.credits > 0 || topLanguage.cost > 0)
-    ? `Spend by detected language. Top language: ${topLanguage.key} with ${formatCredits(topLanguage.credits)} cr.`
-    : 'Spend by detected language. No data.';
 
   const billing = [...(snapshot.githubBilling?.items ?? [])].sort((a, b) => b.netAmount - a.netAmount)[0];
   out['chart-billing'] = billing && (billing.netAmount > 0 || billing.grossAmount > 0)

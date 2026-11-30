@@ -47,15 +47,12 @@ There are 13 charts, all listed in `charts/registry.ts` (panel markup, lazy moun
 | `dailyBars.ts` | 30-day daily spend bar chart with a projected-pace line |
 | `heatmap.ts` | GitHub-style contribution grid, past year of activity (plain DOM/CSS, not ECharts) |
 | `modelBreakdown.ts` | Horizontal bar chart of top models, click to focus |
-| `sankey.ts` | Flow chart from model to surface |
 | `categoryBreakdown.ts` | Spend by cost type (input/output/tool/etc.) |
-| `cumulativeArea.ts` | Cumulative spend over the current month |
-| `weekdayRadial.ts` | Usage by day of week |
+| `weekdayBars.ts` | Usage by day of week |
 | `hourlyTimeline.ts` | Usage by hour of day |
 | `repoBreakdown.ts` | Spend by repository (extra) |
 | `categoryTrend.ts` | Cost categories over time, stacked area (extra) |
 | `tokensTimeline.ts` | Daily token volume (extra) |
-| `languageBreakdown.ts` | Spend by detected language (extra) |
 | `billingItems.ts` | GitHub billing line items (extra) |
 | `echarts.ts` | Shared ECharts init, theme registration, and type re-exports |
 

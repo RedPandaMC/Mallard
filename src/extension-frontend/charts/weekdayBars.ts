@@ -1,6 +1,7 @@
 /**
- * Usage by weekday — credits on a radial bar chart so weekly rhythm
- * (heavy weekdays, light weekends) reads at a glance.
+ * Usage by weekday — credits as seven plain bars, Monday first, so the weekly rhythm
+ * (heavy weekdays, light weekends) reads at a glance. (A radial bar chart used to draw
+ * this; angles and arc lengths are far harder to compare than bar heights.)
  * weekdayBreakdown is pre-computed on the host (Sun=0 … Sat=6);
  * the chart displays Mon=0 … Sun=6 for readability.
  */
@@ -11,7 +12,7 @@ import { formatCredits } from '../../extension-backend/domain/format';
 import { ChartComponent } from './ChartComponent';
 import { escapeHtml } from '../escapeHtml';
 
-export interface WeekdayRadialHandle {
+export interface WeekdayBarsHandle {
   update(snapshot: UsageSnapshot): void;
   resize(): void;
   reinit(): void;
@@ -20,7 +21,7 @@ export interface WeekdayRadialHandle {
 // Display order: Mon=0 … Sun=6 (i.e. rotate stored Sun=0 array by one position right)
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-class WeekdayRadialChart extends ChartComponent {
+class WeekdayBarsChart extends ChartComponent {
   protected hasData(s: UsageSnapshot): boolean {
     return s.chartData.weekdayBreakdown.totals.some((v) => v > 0);
   }
@@ -60,33 +61,29 @@ class WeekdayRadialChart extends ChartComponent {
           return `${escapeHtml(item.name)}<br/>${formatCredits(item.value)} cr`;
         },
       },
-      polar: { radius: ['18%', '78%'] },
-      angleAxis: {
+      grid: { left: 40, right: 8, top: 12, bottom: 22 },
+      xAxis: {
         type: 'category',
         data: DAYS,
-        startAngle: 90,
-        axisLine: { show: false },
         axisTick: { show: false },
-        axisLabel: { fontSize: 10 },
+        axisLabel: { fontSize: 10, interval: 0 },
       },
-      radiusAxis: {
-        axisLabel: { show: false },
-        axisLine: { show: false },
-        axisTick: { show: false },
-        splitLine: { lineStyle: { color: t.border, opacity: 0.5 } },
+      yAxis: {
+        type: 'value',
+        axisLabel: { fontSize: 10, formatter: (v: number) => formatCredits(v) },
+        splitLine: { lineStyle: { color: t.border, opacity: 0.4 } },
       },
       series: [
         {
           type: 'bar',
-          coordinateSystem: 'polar',
           data,
-          roundCap: true,
+          barMaxWidth: 28,
         },
       ],
     };
   }
 }
 
-export function mountWeekdayRadial(el: HTMLElement): WeekdayRadialHandle {
-  return new WeekdayRadialChart(el);
+export function mountWeekdayBars(el: HTMLElement): WeekdayBarsHandle {
+  return new WeekdayBarsChart(el);
 }

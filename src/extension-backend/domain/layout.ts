@@ -59,16 +59,13 @@ const DEFAULT_PANELS = [
   { id: 'daily', span: 2, hidden: false, size: 'normal' },
   { id: 'heatmap', span: 2, hidden: false, size: 'normal' },
   { id: 'models', span: 1, hidden: false, size: 'normal' },
-  { id: 'sankey', span: 1, hidden: false, size: 'normal' },
   { id: 'category', span: 1, hidden: false, size: 'normal' },
-  { id: 'cumulative', span: 1, hidden: false, size: 'normal' },
   { id: 'weekday', span: 1, hidden: false, size: 'normal' },
   { id: 'hourly', span: 1, hidden: false, size: 'normal' },
   { id: 'repos', span: 1, hidden: true, size: 'normal' },
   { id: 'categoryTrend', span: 2, hidden: true, size: 'normal' },
   { id: 'tokens', span: 1, hidden: true, size: 'normal' },
   { id: 'billing', span: 1, hidden: true, size: 'normal' },
-  { id: 'languages', span: 1, hidden: true, size: 'normal' },
 ] as const satisfies readonly LayoutV1Panel[];
 
 export type PanelId = (typeof DEFAULT_PANELS)[number]['id'];

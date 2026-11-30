@@ -18,6 +18,16 @@ const WEEKDAY_LABELS = ['', 'Mon', '', 'Wed', '', 'Fri', ''];
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const BUCKET_COUNT = 4; // non-zero intensity levels, plus a 0 = "no activity" bucket
 
+// Cells are squares: one side length for the whole grid, chosen to fit the panel (see `fit`).
+const MIN_CELL = 9;
+const MAX_CELL = 20;
+const DEFAULT_CELL = 11;
+const CELL_GAP = 3;
+/** Width of the weekday label column plus its gap to the grid. */
+const LABEL_COLUMN = 30;
+/** Room the month row and the legend take above and below the grid. */
+const CHROME_HEIGHT = 12 + 2 + 4 + 14;
+
 function bucketOf(value: number, max: number): number {
   if (value <= 0 || max <= 0) return 0;
   const ratio = value / max;
@@ -52,10 +62,31 @@ class HeatmapGrid implements HeatmapHandle {
     this.render(cells, max);
   }
 
-  resize(): void {}
+  /** The panel was resized: pick the square side again. */
+  resize(): void {
+    this.fit();
+  }
   /** Colors are plain CSS var() references, so a theme change repaints
    *  automatically via the cascade — no re-render needed. */
   reinit(): void {}
+
+  private columns = 0;
+
+  /**
+   * The largest square side that keeps all seven rows inside the panel's height and, where the panel is wide
+   * enough, the whole year inside its width; otherwise the grid keeps a readable minimum and scrolls sideways.
+   */
+  private fit(): void {
+    const height = this.el.clientHeight;
+    const width = this.el.clientWidth;
+    let cell = DEFAULT_CELL;
+    if (height > 0 && width > 0 && this.columns > 0) {
+      const byHeight = Math.floor((height - CHROME_HEIGHT - 6 * CELL_GAP) / 7);
+      const byWidth = Math.floor((width - LABEL_COLUMN - (this.columns - 1) * CELL_GAP) / this.columns);
+      cell = Math.min(byHeight, Math.max(byWidth, MIN_CELL));
+    }
+    this.el.style.setProperty('--hm-cell', `${Math.min(MAX_CELL, Math.max(MIN_CELL, cell))}px`);
+  }
 
   private render(cells: ReadonlyArray<{ date: string; value: number }>, max: number): void {
     const first = parseLocalDate(cells[0]!.date);
@@ -64,12 +95,13 @@ class HeatmapGrid implements HeatmapHandle {
 
     const grid = document.createElement('div');
     grid.className = 'wv-heatmap-grid';
-    grid.style.gridTemplateColumns = `repeat(${columns}, 1fr)`;
-    grid.style.gridTemplateRows = 'repeat(7, 1fr)';
+    this.columns = columns;
+    grid.style.gridTemplateColumns = `repeat(${columns}, var(--hm-cell))`;
+    grid.style.gridTemplateRows = 'repeat(7, var(--hm-cell))';
 
     const monthRow = document.createElement('div');
     monthRow.className = 'wv-heatmap-months';
-    monthRow.style.gridTemplateColumns = `repeat(${columns}, 1fr)`;
+    monthRow.style.gridTemplateColumns = `repeat(${columns}, var(--hm-cell))`;
     let lastMonth = -1;
     // Suppress a month label that would sit within a few columns of the previous
     // one (a short month at a narrow panel width), so adjacent labels like
@@ -146,7 +178,9 @@ class HeatmapGrid implements HeatmapHandle {
     this.el.appendChild(scroll);
     this.el.appendChild(legend);
 
+    this.fit(); // before placing the scroll: the square side decides how wide the grid is
     const place = (): void => {
+      this.fit();
       scroll.scrollLeft = keep ?? scroll.scrollWidth;
     };
     place();

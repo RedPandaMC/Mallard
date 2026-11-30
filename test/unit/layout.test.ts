@@ -23,18 +23,18 @@ const rect = (p: PanelV2): string => `${p.x},${p.y},${p.w}x${p.h}`;
 const overlaps = (a: PanelV2, b: PanelV2): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 describe('layout v2: the default layout and the panel list', () => {
-  it('lists the 13 panels once and defaults the stock charts visible, the extras hidden', () => {
-    assert.equal(PANEL_IDS.length, 13);
-    assert.equal(new Set(PANEL_IDS).size, 13);
+  it('lists the 10 panels once and defaults the stock charts visible, the extras hidden', () => {
+    assert.equal(PANEL_IDS.length, 10);
+    assert.equal(new Set(PANEL_IDS).size, 10);
     const { panels } = defaultLayout();
     assert.deepEqual(panels.map((p) => p.id), [...PANEL_IDS]);
-    assert.deepEqual(panels.filter((p) => p.hidden).map((p) => p.id), ['repos', 'categoryTrend', 'tokens', 'billing', 'languages']);
+    assert.deepEqual(panels.filter((p) => p.hidden).map((p) => p.id), ['repos', 'categoryTrend', 'tokens', 'billing']);
   });
 
   it('is the migrated default of the v1 layout: daily and heatmap 2 wide, everything "normal" (13 rows), flowed', () => {
     const { version, panels } = defaultLayout();
     assert.equal(version, 2);
-    assert.deepEqual(panels.slice(0, 8).map(rect), ['0,0,2x13', '2,0,2x13', '0,13,1x13', '1,13,1x13', '2,13,1x13', '3,13,1x13', '0,26,1x13', '1,26,1x13']);
+    assert.deepEqual(panels.slice(0, 6).map(rect), ['0,0,2x13', '2,0,2x13', '0,13,1x13', '1,13,1x13', '2,13,1x13', '3,13,1x13']);
     assert.deepEqual(defaultLayout(), migrateV1([]), 'an empty v1 layout IS the default');
     assert.deepEqual(defaultLayout(), migrateV1(undefined));
   });
@@ -83,7 +83,7 @@ describe('layout v2: the v1 -> v2 migrator', () => {
     assert.equal(rect(byId(out, 'heatmap')), '0,0,2x13');
     assert.equal(rect(byId(out, 'models')), '2,0,1x13');
     assert.equal(rect(byId(out, 'daily')), '3,0,1x13', 'the first hidden panel (first in the array) takes the next free cell');
-    assert.equal(rect(byId(out, 'sankey')), '0,13,1x13', 'the next one follows');
+    assert.equal(rect(byId(out, 'category')), '0,13,1x13', 'the next one follows');
     assert.equal(out[0]!.id, 'daily', 'the array keeps its order');
   });
 

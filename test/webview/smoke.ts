@@ -273,8 +273,12 @@ async function main(): Promise<void> {
     await page.keyboard.press('Space');
     assert.match(await live(page), /^Usage by weekday lifted\. Column \d+, row band \d+\. Use arrow keys to move, R to resize, Space to drop, Escape to cancel\.$/);
     assert.equal(await grip.getAttribute('aria-pressed'), 'true');
-    await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(100);
+    // Which way has room depends on where the earlier drag and resize steps left the panel: take the first that moves it.
+    for (const key of ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown']) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(100);
+      if (/^Usage by weekday moved to column/.test(await live(page))) break;
+    }
     assert.match(await live(page), /^Usage by weekday moved to column \d+, row band \d+\./);
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Move Usage by weekday', 'focus stays on the grip through gridstack\'s re-sort');
     assert.equal((await layouts(page)).length, countBeforeKeys, 'nothing is persisted while lifted');
@@ -297,18 +301,18 @@ async function main(): Promise<void> {
 
     // ── hide / show keeps the chart ───────────────────────────────────────────────────────────
     await page.evaluate(() => {
-      (window as unknown as { __canvas: Element | null }).__canvas = document.querySelector('[data-panel="sankey"] canvas');
+      (window as unknown as { __canvas: Element | null }).__canvas = document.querySelector('[data-panel="models"] canvas');
     });
     const hadCanvas = await page.evaluate(() => !!(window as unknown as { __canvas: unknown }).__canvas);
-    await page.locator('[data-panel="sankey"] [data-act="hide"]').click();
-    assert.equal(await page.locator('[gs-id="sankey"]').isVisible(), false);
-    assert.ok(!(await boxes(page)).some((b) => b.id === 'sankey'), 'a hidden panel leaves the grid');
+    await page.locator('[data-panel="models"] [data-act="hide"]').click();
+    assert.equal(await page.locator('[gs-id="models"]').isVisible(), false);
+    assert.ok(!(await boxes(page)).some((b) => b.id === 'models'), 'a hidden panel leaves the grid');
     await page.locator('#layout-add').click();
-    await page.locator('[role="menuitem"]:has-text("Flow breakdown")').click();
+    await page.locator('[role="menuitem"]:has-text("By model")').click();
     await page.waitForTimeout(300);
-    assert.equal(await page.locator('[gs-id="sankey"]').isVisible(), true);
+    assert.equal(await page.locator('[gs-id="models"]').isVisible(), true);
     if (hadCanvas) {
-      assert.equal(await page.evaluate(() => (window as unknown as { __canvas: Element }).__canvas === document.querySelector('[data-panel="sankey"] canvas')), true, 'the same canvas node (and chart instance) came back');
+      assert.equal(await page.evaluate(() => (window as unknown as { __canvas: Element }).__canvas === document.querySelector('[data-panel="models"] canvas')), true, 'the same canvas node (and chart instance) came back');
     }
     ok('hide removes the panel from the grid; Add chart brings it back with its chart node intact');
 

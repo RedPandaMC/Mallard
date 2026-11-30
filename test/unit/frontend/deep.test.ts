@@ -5,11 +5,9 @@ import type { UsageSnapshot, Metric } from '../../../src/extension-backend/domai
 import { mountDailyBars } from '../../../src/extension-frontend/charts/dailyBars';
 import { mountModelBreakdown } from '../../../src/extension-frontend/charts/modelBreakdown';
 import { mountCategoryBreakdown } from '../../../src/extension-frontend/charts/categoryBreakdown';
-import { mountSankey } from '../../../src/extension-frontend/charts/sankey';
 import { mountHeatmap } from '../../../src/extension-frontend/charts/heatmap';
 import { mountHourlyTimeline } from '../../../src/extension-frontend/charts/hourlyTimeline';
-import { mountCumulativeArea } from '../../../src/extension-frontend/charts/cumulativeArea';
-import { mountWeekdayRadial } from '../../../src/extension-frontend/charts/weekdayRadial';
+import { mountWeekdayBars } from '../../../src/extension-frontend/charts/weekdayBars';
 import { mountKpiCards } from '../../../src/extension-frontend/components/KpiCards';
 import { mountFilterBar } from '../../../src/extension-frontend/components/FilterBar';
 import { mountStatusBanner } from '../../../src/extension-frontend/components/StatusBanner';
@@ -138,23 +136,6 @@ describe('charts — buildOption with rich data + all metrics', () => {
     el.remove();
   });
 
-  it('sankey draws one node per distinct model/surface and one link per flow, with 2+ models and surfaces', () => {
-    const el = document.createElement('div');
-    document.body.appendChild(el);
-    const h = mountSankey(el);
-    h.update(snapshot);
-    const series = lastOption(h).series![0]!;
-    assert.equal(series.type, 'sankey');
-    assert.ok(snapshot.allModels.length >= 2 && snapshot.allSurfaces.length >= 2);
-    assert.equal(series.links!.length, snapshot.sankeyLinks.length);
-    const names = (series.data as Array<{ name: string }>).map((n) => n.name);
-    assert.equal(new Set(names).size, names.length, 'nodes are unique');
-    for (const l of snapshot.sankeyLinks) {
-      assert.ok(names.includes(l.source) && names.includes(l.target));
-    }
-    el.remove();
-  });
-
   it('dailyBars handles incremental update (isIncremental=true): only the bar data and tooltip are refreshed', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
@@ -209,21 +190,10 @@ describe('charts — buildOption with rich data + all metrics', () => {
     el.remove();
   });
 
-  it('cumulativeArea plots the host\'s running total and draws the monthly budget as a reference line', () => {
+  it('weekdayBars plots Monday-first, rotating the host\'s Sunday-first totals', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
-    const h = mountCumulativeArea(el);
-    h.update(snapshot);
-    const series = lastOption(h).series![0]!;
-    assert.deepEqual(series.data, snapshot.chartData.dailyBars.cumulativeCosts);
-    assert.deepEqual(series.markLine!.data, [{ yAxis: 50 }]);
-    el.remove();
-  });
-
-  it('weekdayRadial plots Monday-first, rotating the host\'s Sunday-first totals', () => {
-    const el = document.createElement('div');
-    document.body.appendChild(el);
-    const h = mountWeekdayRadial(el);
+    const h = mountWeekdayBars(el);
     h.update(snapshot);
     const { totals } = snapshot.chartData.weekdayBreakdown;
     const plotted = seriesValues(lastOption(h).series![0]!);
