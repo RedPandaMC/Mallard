@@ -18,7 +18,7 @@ import pRetry, { AbortError } from 'p-retry';
 import { err, ok, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 import * as vscode from 'vscode';
-import type { IAuthProvider, IBillingProvider } from './IBillingProvider';
+import type { IAuthProvider, IBillingProvider, SignInResult } from './IBillingProvider';
 import { GitHubBillingData, GitHubBillingItem, GitHubQuota } from '../domain/types';
 
 const CACHE_TTL = 5 * 60 * 1000;
@@ -205,8 +205,10 @@ export class GitHubUsageService implements IBillingProvider {
   }
 
   /** Trigger an interactive sign-in prompt (no-op if using PAT auth). */
-  async signIn(): Promise<void> {
-    await this.session.getToken(true);
+  async signIn(): Promise<SignInResult> {
+    const auth = await this.session.getToken(true);
+    if (auth) return { signedIn: true };
+    return { signedIn: false, reason: this.session.lastSignInError?.() ?? 'no GitHub account was chosen' };
   }
 
   async needsPat(): Promise<boolean> {

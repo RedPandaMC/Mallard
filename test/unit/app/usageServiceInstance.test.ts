@@ -175,6 +175,56 @@ describe('UsageService — start/refresh/fireAlerts/scheduleTimer', () => {
     svc.dispose();
   });
 
+  it('signInGitHub says so when sign-in did not complete, and "Use a token" opens the token prompt', async () => {
+    const shown: Array<{ msg: string; actions: string[] }> = [];
+    const commands: string[] = [];
+    let choice: string | undefined = 'Use a token';
+    const progress: string[] = [];
+    const host: VscodeHost = {
+      showWarningMessage: async (msg, ...actions) => { shown.push({ msg, actions }); return choice; },
+      executeCommand: async (c) => { commands.push(c); return undefined; },
+      withProgress: async (title, task) => { progress.push(title); return task(); },
+    };
+    const mockBilling: IBillingProvider = {
+      name: 'mock',
+      fetch: () => okAsync({ quota: null, items: [], fetchedAt: Date.now(), totalNetAmount: 0 }),
+      signIn: async () => ({ signedIn: false, reason: 'User did not consent to login.' }),
+      onDidChange: () => ({ dispose() {} }),
+      dispose() {},
+    };
+    const svc = new UsageService(makeReader(), pricing, ingest, userConfig, currency, mockBilling, host);
+    await svc.signInGitHub();
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(progress, ['Mallard: waiting for GitHub sign-in…'], 'the wait is visible while the sign-in is open');
+    assert.equal(shown.length, 1);
+    assert.match(shown[0]!.msg, /did not complete \(User did not consent to login\.\)/);
+    assert.deepEqual(shown[0]!.actions, ['Use a token']);
+    assert.deepEqual(commands, ['mallard.setGitHubPat']);
+
+    choice = undefined;
+    await svc.signInGitHub();
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(commands, ['mallard.setGitHubPat'], 'dismissing the notice does nothing more');
+    svc.dispose();
+  });
+
+  it('signInGitHub stays quiet after a sign-in that worked', async () => {
+    const shown: string[] = [];
+    const host: VscodeHost = { showWarningMessage: async (m) => { shown.push(m); return undefined; }, executeCommand: async () => undefined };
+    const mockBilling: IBillingProvider = {
+      name: 'mock',
+      fetch: () => okAsync({ quota: null, items: [], fetchedAt: Date.now(), totalNetAmount: 0 }),
+      signIn: async () => ({ signedIn: true }),
+      onDidChange: () => ({ dispose() {} }),
+      dispose() {},
+    };
+    const svc = new UsageService(makeReader(), pricing, ingest, userConfig, currency, mockBilling, host);
+    await svc.signInGitHub();
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(shown, []);
+    svc.dispose();
+  });
+
   it('signInGitHub surfaces a PAT-required error instead of silently no-oping', async () => {
     let signInCalled = false;
     const mockBilling: IBillingProvider = {

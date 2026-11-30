@@ -66,6 +66,32 @@ describe('GitHubSession — token resolution order', () => {
     assert.equal(await s.getToken(), undefined);
     s.dispose();
   });
+
+  it('remembers why an interactive sign-in gave no account, and forgets it after a success', async () => {
+    const warned: string[] = [];
+    const s = new GitHubSession(makeSecrets(), { debug() {}, info() {}, warn: (_t, m) => warned.push(m), error() {} });
+    auth.getSession = (() => Promise.reject(new Error('User did not consent to login.'))) as unknown as typeof auth.getSession;
+    assert.equal(await s.getToken(true), undefined);
+    assert.equal(s.lastSignInError(), 'User did not consent to login.');
+    assert.equal(warned.length, 1, 'an interactive failure is logged where the user can read it');
+
+    auth.getSession = (() => Promise.reject('no provider')) as unknown as typeof auth.getSession;
+    await s.getToken(true);
+    assert.equal(s.lastSignInError(), 'no provider', 'a non-Error rejection is stringified');
+
+    auth.getSession = (() => Promise.resolve({ accessToken: 't', account: { label: 'me' } })) as unknown as typeof auth.getSession;
+    assert.equal((await s.getToken(true))?.username, 'me');
+    assert.equal(s.lastSignInError(), undefined);
+    s.dispose();
+  });
+
+  it('keeps a silent failure out of the sign-in error', async () => {
+    auth.getSession = (() => Promise.reject(new Error('quiet'))) as unknown as typeof auth.getSession;
+    const s = new GitHubSession(makeSecrets(), { debug() {}, info() {}, warn() { throw new Error('must not warn'); }, error() {} });
+    assert.equal(await s.getToken(false), undefined);
+    assert.equal(s.lastSignInError(), undefined);
+    s.dispose();
+  });
 });
 
 describe('GitHubSession — needsPat()', () => {

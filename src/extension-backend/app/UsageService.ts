@@ -121,7 +121,7 @@ export class UsageService implements vscode.Disposable {
     private readonly userConfig: IConfigService,
     private readonly currency: CurrencyService,
     private readonly github?: IBillingProvider,
-    host: VscodeHost = defaultVscodeHost,
+    private readonly host: VscodeHost = defaultVscodeHost,
     private readonly logger: Logger = defaultLogger,
     /** Fires alerts for unfiltered snapshots; owned (and disposed) by this service. */
     private readonly alerts: AlertService = new AlertService({ host, config: () => userConfig.get() }),
@@ -239,8 +239,21 @@ export class UsageService implements vscode.Disposable {
       await this.emitBillingChange();
       return;
     }
-    await this.github.signIn?.();
+    const signIn = async () => this.github?.signIn?.();
+    const outcome = this.host.withProgress
+      ? await this.host.withProgress('Mallard: waiting for GitHub sign-in…', signIn)
+      : await signIn();
     await this.refreshGitHub();
+    if (outcome && !outcome.signedIn) this.background('sign-in notice', this.explainSignInFailure(outcome.reason));
+  }
+
+  /** A cancelled or impossible sign-in used to end in silence: say so, and offer the token route. */
+  private async explainSignInFailure(reason: string | undefined): Promise<void> {
+    const choice = await this.host.showWarningMessage(
+      `Mallard: GitHub sign-in did not complete${reason ? ` (${reason})` : ''}. You can use a personal access token instead.`,
+      'Use a token',
+    );
+    if (choice === 'Use a token') await this.host.executeCommand('mallard.setGitHubPat');
   }
 
   private async refreshGitHub(): Promise<void> {

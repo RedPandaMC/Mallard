@@ -160,9 +160,21 @@ describe('GitHubUsageService', () => {
         },
       }),
     );
-    await svc.signIn();
+    assert.deepEqual(await svc.signIn(), { signedIn: true });
     assert.equal(interactive, true);
     svc.dispose();
+  });
+
+  it('signIn reports why no account came back, with a fallback when the session does not know', async () => {
+    const withReason = new GitHubUsageService(
+      makeSession({ getToken: async () => undefined, lastSignInError: () => 'User did not consent to login.' }),
+    );
+    assert.deepEqual(await withReason.signIn(), { signedIn: false, reason: 'User did not consent to login.' });
+    withReason.dispose();
+
+    const bare = new GitHubUsageService(makeSession({ getToken: async () => undefined }));
+    assert.deepEqual(await bare.signIn(), { signedIn: false, reason: 'no GitHub account was chosen' });
+    bare.dispose();
   });
 
   it('needsPat delegates to the session', async () => {

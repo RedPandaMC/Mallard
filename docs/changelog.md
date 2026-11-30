@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- **GitHub sign-in no longer fails silently (#74).** Clicking Sign in showed nothing while VS Code waited for you,
+  and nothing at all when the prompt was dismissed or the editor has no GitHub provider. A "waiting for GitHub
+  sign-in" notification now shows while the prompt is open, and a sign-in that did not finish says why and offers
+  to set a personal access token instead. The reason is also written to the Mallard output channel.
 - **Cost accuracy for Claude Code.** Cache writes with the 1-hour lifetime (`cache_creation.ephemeral_1h_input_tokens`)
   are priced at 2x the input rate instead of 1.25x; they are stored in a new `cacheCreation1hTokens` column (the
   database upgrades in place, schema version 2) and added to the export. Thinking tokens (`output_tokens_details.thinking_tokens`)

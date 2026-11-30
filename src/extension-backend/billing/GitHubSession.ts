@@ -10,6 +10,7 @@ export class GitHubSession implements IAuthProvider {
   private readonly _sub: vscode.Disposable;
 
   private billingConfig: GitHubBillingConfig | undefined;
+  private failure: string | undefined;
 
   constructor(
     private readonly secrets?: vscode.SecretStorage,
@@ -71,16 +72,27 @@ export class GitHubSession implements IAuthProvider {
     return this._getSession(createIfNone);
   }
 
+  lastSignInError(): string | undefined {
+    return this.failure;
+  }
+
   private async _getSession(createIfNone: boolean): Promise<vscode.AuthenticationSession | undefined> {
     try {
-      return await vscode.authentication.getSession('github', ['read:user'], {
+      const session = await vscode.authentication.getSession('github', ['read:user'], {
         createIfNone,
         silent: !createIfNone,
       });
+      if (createIfNone) this.failure = undefined;
+      return session;
     } catch (err) {
-      // Expected when the user dismisses the sign-in dialog; anything else is
-      // still worth a trace instead of vanishing.
-      this.logger.debug('github', 'getSession failed or was dismissed', err);
+      // A dismissed dialog, or no GitHub provider at all (VSCodium, some forks): the
+      // caller shows `failure`, and an interactive attempt is logged where the user can read it.
+      if (createIfNone) {
+        this.failure = err instanceof Error ? err.message : String(err);
+        this.logger.warn('github', 'sign-in did not complete', err);
+      } else {
+        this.logger.debug('github', 'no silent GitHub session', err);
+      }
       return undefined;
     }
   }
