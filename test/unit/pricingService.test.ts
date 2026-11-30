@@ -142,10 +142,15 @@ describe('PricingService — remote refresh (https.get mocked)', () => {
       // load() kicks off a non-blocking refresh; await it explicitly via the
       // tokenPrices getter after a microtask flush.
       await svc.load();
-      await new Promise((r) => setTimeout(r, 100));
+      // The refresh and the cache write both finish after load() returns: wait for them rather than for a fixed
+      // time, which a slow runner (Windows arm64) overran.
+      const cacheFile = path.join(dir, 'pricing-manifest.json');
+      for (let i = 0; i < 100 && !(svc.pricePerCredit === 0.07 && (await fs.stat(cacheFile).then(() => true, () => false))); i++) {
+        await new Promise((r) => setTimeout(r, 30));
+      }
       assert.equal(svc.pricePerCredit, 0.07); // refreshed
       // Cache file written
-      const cached = JSON.parse(await fs.readFile(path.join(dir, 'pricing-manifest.json'), 'utf8'));
+      const cached = JSON.parse(await fs.readFile(cacheFile, 'utf8'));
       assert.equal(cached.pricePerCredit, 0.07);
       svc.dispose();
     } finally {
@@ -509,8 +514,9 @@ describe('PricingService — remote manifest hardening', () => {
     try {
       const svc = new PricingService(dir, BUNDLED, 'https://example.com/manifest.json');
       await svc.load();
-      await new Promise((r) => setTimeout(r, 100));
-      const cached = JSON.parse(await fs.readFile(path.join(dir, 'pricing-manifest.json'), 'utf8'));
+      const cacheFile = path.join(dir, 'pricing-manifest.json');
+      for (let i = 0; i < 100 && !(await fs.stat(cacheFile).then(() => true, () => false)); i++) await new Promise((r) => setTimeout(r, 30));
+      const cached = JSON.parse(await fs.readFile(cacheFile, 'utf8'));
       assert.equal(cached.updatedAt, '2026-06-01T00:00:00Z');
       assert.ok(Date.now() - Date.parse(cached.fetchedAt) < 10_000);
       svc.dispose();
