@@ -135,8 +135,10 @@ class ModelBreakdownChart extends ChartComponent {
           formatter: (value: string) => shortModelName(value),
           overflow: 'truncate',
           ellipsis: '…',
+          // Always a concrete colour: a function that returns undefined leaves the label with no colour at all
+          // (canvas ECharts then draws nothing), which hid every model name.
           color: (value: string) =>
-            focused.size > 0 && !focused.has(value) ? dimmedFg : undefined,
+            focused.size > 0 && !focused.has(value) ? dimmedFg : t.fg,
         },
       },
       series: [mainSeries, ...ghostSeries],

@@ -85,13 +85,15 @@ describe('charts — projected pace, focus dimming, onModelClick', () => {
       else assert.equal(bars[i]!.itemStyle?.opacity, 0.25, `${label} dimmed`);
     });
     const labelColor = opt.yAxis!.axisLabel!.color!;
-    assert.equal(labelColor('gpt-4o'), undefined, 'focused label keeps the theme colour');
+    // A concrete colour, never undefined: with no colour the canvas draws no label text at all (every model name was invisible).
+    assert.equal(labelColor('gpt-4o'), readTheme().fg, 'focused label is drawn in the foreground colour');
     assert.equal(labelColor('claude-sonnet-4-5'), readTheme().muted, 'others fade to the muted colour');
 
     handle.setFocused(new Set());
     h.update(snap, 'cost');
     const cleared = lastOption(h).series![0]!.data as StubDatum[];
     assert.ok(cleared.every((d) => d.itemStyle === undefined), 'clearing focus restores every bar');
+    assert.equal(lastOption(h).yAxis!.axisLabel!.color!('gpt-4o'), readTheme().fg, 'with no focus every label has a colour too');
     el.remove();
   });
 });
