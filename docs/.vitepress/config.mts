@@ -1,9 +1,6 @@
 import { defineConfig } from 'vitepress';
 import { withMermaid } from 'vitepress-plugin-mermaid';
 
-// NOTE: these URLs assume the GitHub repo has been renamed to "Mallard"
-// (Pages then serves the site at /Mallard/). The rename happens right after
-// this lands on main; until then the published docs link may 404 briefly.
 const site = 'https://relativelyunknown.github.io/Mallard';
 const ogImage = `${site}/brand/og-dark.png`;
 const desc = "Mallard reads Copilot's and Claude Code's local usage logs and shows a live dashboard of spend, model usage, and where every credit goes. No telemetry by default; sign-in and export are opt-in.";

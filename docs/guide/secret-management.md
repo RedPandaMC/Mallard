@@ -126,7 +126,7 @@ Rotating OpenBao's own access token (`SECRET_MANAGER_TOKEN`) still needs a resta
 
 ## Migrating from Infisical
 
-Infisical support was removed: it required a Postgres + Redis stack of its own to hold a handful of key-value credentials, and everything it did for Mallard the static backend or OpenBao does with less to operate. If you were running `SECRET_MANAGER_TYPE=infisical`, the server now refuses to start with a clear validation error. Copy the `API_KEYS` / `MQTT_PASSWORD` / `CERT_LABELS` / `WEBHOOK_HMAC_SECRETS` values out of your Infisical project into your `.env` or `mallard-server-secrets` Secret (static), or into OpenBao's KV store, and set `SECRET_MANAGER_TYPE` accordingly.
+The server no longer supports Infisical: with `SECRET_MANAGER_TYPE=infisical` it refuses to start with a validation error. Copy the `API_KEYS` / `MQTT_PASSWORD` / `CERT_LABELS` / `WEBHOOK_HMAC_SECRETS` values out of your Infisical project into your `.env` or `mallard-server-secrets` Secret (static), or into OpenBao's KV store, and set `SECRET_MANAGER_TYPE` accordingly.
 
 ## Operational visibility
 

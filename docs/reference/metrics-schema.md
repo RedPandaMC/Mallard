@@ -2,7 +2,7 @@
 
 Mallard streams usage **events**, not aggregates: every batch of freshly ingested log entries is priced and labeled on-device, then published to your self-hosted server as finished records. The server stores one InfluxDB point per event; every aggregate (daily totals, month-to-date, per-model splits) is derived in Flux/Grafana, where it can be computed correctly for any group of instances and any time window.
 
-There is exactly **one wire version: `1`**. Earlier state-snapshot payload drafts were retired before any public release. The server is still a tolerant reader — a payload carrying a *newer* `schema_version` is read best-effort with the same field names, and unknown per-event fields are preserved in an `extra_json` field rather than dropped — so an upgraded extension keeps working against an older server.
+There is exactly **one wire version: `1`**. The server is a tolerant reader — a payload carrying a *newer* `schema_version` is read best-effort with the same field names, and unknown per-event fields are preserved in an `extra_json` field rather than dropped — so an upgraded extension keeps working against an older server.
 
 ## The batch envelope
 
