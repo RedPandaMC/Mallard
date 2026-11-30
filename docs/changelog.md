@@ -2,8 +2,32 @@
 
 ## Unreleased
 
+### Fixed
+
+- **A false "Spending fast" alert on every fresh start.** The velocity alert fitted a
+  line through "today's credits" at each refresh, so a first import (0 to 270 credits
+  in seconds) read as millions of credits per hour. The rate now comes from the credits
+  of requests made in the last hour, by their own timestamps.
+- **Dashboard.** The heatmap opens on the newest week instead of the oldest; the By Model
+  chart draws its bars and model names (the cheapest-equivalent ghost bar was thousands
+  of times too long, and the names had no colour); the cost-type legend no longer runs
+  into the ring; very narrow panes show one card per row instead of "$…".
+- **The default range chip matches the data.** The page opened with "This month" lit
+  while every chart showed all of history; it now opens on "All time". The month cards
+  say which range they total ("Since Nov 24") and stop projecting from a range that
+  starts mid-month; in Credits mode they show the cost beside the credits instead of
+  repeating them.
+- **Wording for Claude Code users.** The header, status pill and GitHub prompts no longer
+  talk about Copilot when only Claude Code has data. Model names read "Claude Sonnet 4.5".
+- **Commands.** Simulate Restriction and Show Onboarding say what they found, Enable
+  Copilot Usage Tracking explains a missing Copilot Chat instead of printing VS Code's
+  internal error, Show Detected Log Path counts locations, and the rebuild command is
+  now "Clear and Rebuild Ingested Data".
+
 ### Changed
 
+- **`mallard.dailyCreditAlert` is off by default (0).** A fixed 50-credit daily limit
+  tripped on a normal Claude Code day; set it to the limit that suits your plan.
 - **Token prices work offline from the first start, with no API key.** A snapshot of
   per-token prices (`media/token-prices.json`) now ships in the extension as the
   baseline under the on-disk cache and the daily live fetch from OpenRouter and
