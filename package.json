@@ -1,7 +1,7 @@
 {
   "name": "mallard",
   "displayName": "Mallard",
-  "description": "Get your Copilot spend all in a row. A live dashboard of cost, model usage, and where every credit goes — read from Copilot's local logs. No sign-in required, no telemetry.",
+  "description": "Get your Copilot spend all in a row. A live dashboard of cost, model usage, and where every credit goes — read from the local logs of Copilot and Claude Code. No sign-in required, no telemetry.",
   "version": "0.2.0",
   "publisher": "RelativelyUnknown",
   "license": "MIT",

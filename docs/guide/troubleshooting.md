@@ -45,6 +45,18 @@ If you point Copilot's OTel exporter at a file and sync it to the remote (e.g. v
 2. **No Copilot token?** If you use a BYOK model with no active Copilot subscription, Copilot makes no billable calls and emits no usage. Sign in to GitHub for authoritative billing instead — **Mallard: Sign In to GitHub**.
 3. **Custom path.** If you configured the exporter yourself (or want a SQLite span DB), point `mallard.copilotOtelPath` at the JSONL file or `.sqlite`/`.db` database.
 
+## GitHub sign-in does nothing or does not finish {#github-sign-in}
+
+**Mallard: Sign In to GitHub** (and the **Sign in** button in the dashboard) asks VS Code to start a GitHub sign-in. While VS Code waits for you, a notification reads *Mallard: waiting for GitHub sign-in…*; finish the prompt or the browser step it opens. If the notification stays, VS Code is still waiting for you to finish the prompt or the browser step it opened.
+
+If you dismiss the prompt, or the editor has no GitHub sign-in at all (some VS Code forks), Mallard shows *Mallard: GitHub sign-in did not complete (reason). You can use a personal access token instead.* The reason is also written as a warning to the **Mallard** output channel. Select **Use a token**, or run **Mallard: Set GitHub Personal Access Token**, and set `mallard.githubBilling.mode` to `"pat"` to skip the sign-in prompt.
+
+If the button still reads **Sign in** after you signed in, run **Mallard: Refresh Now**. A **GitHub error** label means the billing request failed; hover it for the reason.
+
+## The usage database was damaged {#database-damaged}
+
+If `events.sqlite` cannot be read (for example after a disk problem or an interrupted copy), Mallard shows *Mallard: the usage database was damaged. It was set aside and is being rebuilt from your logs, so older history may be missing for a moment.* and keeps working. The damaged file is renamed to `events.sqlite.corrupt-<time>` next to the new database (only the newest such file is kept). Everything in the database came from your log files, so history returns as the logs are re-read; usage whose log files have since been deleted is not recoverable.
+
 ## Data cleared after uninstall {#data-cleared}
 
 VS Code does not delete extension storage when you uninstall an extension. Run **Mallard: Prepare for Uninstall** before uninstalling if you want to remove the event store and all cached state. Reinstalling without clearing first will restore your historical data.
@@ -91,7 +103,7 @@ Run **Mallard: Set MQTT Export Password** from the Command Palette on the new ma
 
 ## Snapshot looks stale {#snapshot-stale}
 
-Mallard rebuilds the snapshot every 10 minutes by default (configurable with `mallard.refreshIntervalMinutes`). Between refreshes the dashboard shows the last computed snapshot.
+New usage appears within a few seconds: when a log file gains entries, Mallard stores them and rebuilds the snapshot after a short pause (about 1.5 s). A full re-scan and rebuild also runs every 10 minutes by default (`mallard.refreshIntervalMinutes`), and refreshes GitHub billing. A log folder that does not exist yet, such as the first Claude Code session after Mallard started, is looked for every 30 seconds.
 
 Run **Mallard: Refresh Now** to force an immediate re-scan and recompute. If the dashboard still doesn't update, check the Output panel for ingest errors: a file that Mallard cannot read (permissions, lock) is skipped silently and logged there.
 
@@ -109,8 +121,8 @@ Events without a detected branch are stored with `branch = null` and excluded fr
 
 ## Claude Code usage not showing {#claude-code-not-showing}
 
-Claude Code usage is read from `~/.claude/projects/` (JSONL session files). This is separate from Copilot log detection and has no auto-detection fallback. If that directory doesn't exist or is empty, no Claude Code data appears.
+Claude Code usage is read from the `projects` folder of Claude's config directory (one JSONL file per session). Mallard looks in `~/.claude/projects` and `~/.config/claude/projects` (or `$XDG_CONFIG_HOME/claude/projects`). If `CLAUDE_CONFIG_DIR` is set, only the directories it lists (comma-separated) are used. This is separate from Copilot log detection, and there is no Mallard setting for it. If none of these folders exists or holds `.jsonl` files, no Claude Code data appears.
 
-Check that `~/.claude/projects/` exists and contains `.jsonl` files from recent sessions. Claude Code writes session files there automatically; if the directory is missing, Claude Code has not run yet or ran with a different home directory.
+Run **Mallard: Show Detected Log Path** to see which folders Mallard found. If the list is empty, check that one of them exists and contains `.jsonl` files from recent sessions; a missing folder means Claude Code has not run yet, or ran with a different home directory or `CLAUDE_CONFIG_DIR`.
 
-Claude Code usage is attributed to a workspace by matching the session's workspace path hash to your open folders. Sessions run outside any VS Code workspace folder are stored but may not be attributed to a specific repo.
+Each session line records its working directory, and Mallard matches that directory to your open workspace folders to attribute the usage to a repo. Sessions run outside every open workspace folder are stored but not attributed to a repo.

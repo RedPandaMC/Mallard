@@ -73,6 +73,13 @@ INFLUX_TOKEN=<openssl rand -hex 32>
 # API keys the extension authenticates with.
 # Format: label:key  (the label appears as the "source" tag in InfluxDB)
 API_KEYS=my-machine:<openssl rand -hex 32>
+
+# Password for the MQTT broker (used by the MQTT transport; keep a real value either way)
+MQTT_PASSWORD=<a strong password>
+
+# Read-only token Grafana uses to query InfluxDB. InfluxDB does not exist yet, so
+# leave the placeholder for now and create the token after the first start.
+GRAFANA_INFLUX_TOKEN=<set after the first start>
 ```
 
 `.env.example` ships `CHANGE_ME…` placeholders on purpose: the server refuses to
@@ -87,6 +94,10 @@ docker compose -f docker-compose.yml up -d
 # or, with OpenBao for restart-free credential rotation:
 docker compose -f docker-compose.yml -f docker-compose.openbao.yml up -d
 ```
+
+Dashboards stay empty until Grafana has its read-only token: create it as described in
+[`src/server/docs/grafana-token.md`](https://github.com/RelativelyUnknown/Mallard/blob/main/src/server/docs/grafana-token.md),
+put it in `.env` as `GRAFANA_INFLUX_TOKEN` and run `docker compose up -d grafana`.
 
 | Service | Local URL |
 |---|---|
@@ -185,7 +196,7 @@ kubectl apply -f src/server/k8s/cert-manager/
 ```bash
 kubectl apply -f src/server/k8s/namespace.yaml
 cp src/server/k8s/secrets.yaml.example src/server/k8s/secrets.yaml
-# Edit secrets.yaml: set INFLUX_TOKEN, GF_ADMIN_PASSWORD, and API_KEYS —
+# Edit secrets.yaml: set INFLUX_TOKEN, GF_SECURITY_ADMIN_PASSWORD, and API_KEYS —
 # in the default static setup this Secret carries the real credentials.
 kubectl apply -f src/server/k8s/secrets.yaml
 ```

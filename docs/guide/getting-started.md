@@ -5,7 +5,7 @@
 - VS Code 1.101 or later (see [Supported platforms](./platforms.md) for operating systems, forks and remote windows)
 - [GitHub Copilot](https://marketplace.visualstudio.com/items?itemName=GitHub.copilot) and/or Claude Code installed and active
 
-Mallard reads local usage logs these tools write to disk — no sign-in or API token required. **Claude Code** works out of the box (Mallard auto-discovers its JSONL session logs). **GitHub Copilot does not write local usage by default**: you enable its OpenTelemetry exporter once and Mallard ingests the resulting file. Install one or both; Mallard tracks whichever it finds. Prefer zero setup? Sign in to GitHub for authoritative Copilot billing instead (see below).
+Mallard reads local usage logs these tools write to disk — no sign-in or API token required. **Claude Code** works out of the box (Mallard auto-discovers its JSONL session logs in `~/.claude/projects`, `~/.config/claude/projects`, or the directories in `CLAUDE_CONFIG_DIR`). **GitHub Copilot does not write local usage by default**: you enable its OpenTelemetry exporter once and Mallard ingests the resulting file. Install one or both; Mallard tracks whichever it finds. Prefer zero setup? Sign in to GitHub for authoritative Copilot billing instead (see below).
 
 ## Installation
 
@@ -32,7 +32,7 @@ Each Copilot log entry includes the model, input/output token counts, surface (c
 
 ## GitHub billing reconciliation
 
-Run **Mallard: Sign In to GitHub** (or use the dashboard button) to pull the authoritative Copilot charge from GitHub's API. This shows spend across all your machines, not just the current one. Sign-in is optional and never shown at startup. This is Copilot-specific — Anthropic doesn't expose an equivalent user-scoped billing API, so Claude Code spend stays local-log-based (estimated) with or without signing in.
+Run **Mallard: Sign In to GitHub** (or use the dashboard button) to pull the authoritative Copilot charge from GitHub's API. This shows spend across all your machines, not just the current one. Sign-in is optional and never shown at startup. While VS Code waits for you, a notification reads "Mallard: waiting for GitHub sign-in…". If you dismiss the prompt, or the editor has no GitHub sign-in (some VS Code forks), Mallard says the sign-in did not complete, gives the reason and offers **Use a token**, which opens **Mallard: Set GitHub Personal Access Token**. This is Copilot-specific — Anthropic doesn't expose an equivalent user-scoped billing API, so Claude Code spend stays local-log-based (estimated) with or without signing in.
 
 ## Where your data lives
 
