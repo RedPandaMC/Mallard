@@ -9,6 +9,7 @@ import type { TooltipComponentOption } from './echarts';
 import { UsageSnapshot } from '../../extension-backend/domain/types';
 import { formatCredits } from '../../extension-backend/domain/format';
 import { ChartComponent } from './ChartComponent';
+import { shortModelName } from '../../extension-backend/domain/modelName';
 import { escapeHtml } from '../escapeHtml';
 
 export interface SankeyHandle {
@@ -18,7 +19,7 @@ export interface SankeyHandle {
 }
 
 function shortName(id: string): string {
-  const trimmed = id.replace(/^(models\/|openai\/|anthropic\/|google\/)/, '');
+  const trimmed = shortModelName(id.replace(/^(openai\/|anthropic\/|google\/)/, ''));
   // Append an ellipsis when truncated so two long names that share a 26-char
   // prefix are visibly distinguishable as "cut off" rather than looking equal.
   return trimmed.length > 26 ? `${trimmed.slice(0, 25)}…` : trimmed;

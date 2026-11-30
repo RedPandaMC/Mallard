@@ -7,6 +7,7 @@ import type { TooltipComponentOption } from './echarts';
 import { Metric, UsageSnapshot } from '../../extension-backend/domain/types';
 import { formatCredits, formatMoney, formatTokens } from '../../extension-backend/domain/format';
 import { ChartComponent } from './ChartComponent';
+import { shortModelName, friendlyModelName } from '../../extension-backend/domain/modelName';
 import { escapeHtml } from '../escapeHtml';
 import { readTheme } from '../theme';
 
@@ -107,7 +108,7 @@ class ModelBreakdownChart extends ChartComponent {
           const items = params as unknown as Array<{ name: string; value: number; seriesIndex: number }>;
           const main = items.find((p) => p.seriesIndex === 0);
           if (!main) return '';
-          const name = escapeHtml(main.name);
+          const name = escapeHtml(friendlyModelName(main.name));
           if (!showGhost) return `${name}: ${escapeHtml(fmt(main.value))}`;
           const cheapIdx = reversedLabels.indexOf(main.name);
           const cheapCost = cheapIdx >= 0 ? (reversedCheapest[cheapIdx] ?? 0) : 0;
@@ -117,8 +118,11 @@ class ModelBreakdownChart extends ChartComponent {
           return `${name}: ${escapeHtml(fmt(main.value))}<br/>${cheapLine}${saveLine}`;
         },
       },
-      grid: { left: 120, right: 48, top: 8, bottom: 8, containLabel: false },
-      xAxis: { type: 'value', axisLabel: { formatter: (v: number) => fmt(v), fontSize: 10 } },
+      // The labels size the plot: a fixed 120 px label column left a panel one column wide (about 240 px) a
+      // sliver for the bars, and its value-axis ticks collided. Every bar carries its own value label, so
+      // the value axis is hidden rather than squeezed in.
+      grid: { left: 4, right: 56, top: 8, bottom: 8, containLabel: true },
+      xAxis: { type: 'value', show: false },
       yAxis: {
         type: 'category',
         data: reversedLabels,
@@ -126,7 +130,9 @@ class ModelBreakdownChart extends ChartComponent {
           fontSize: 11,
           // Truncate long model ids to fit the label column instead of letting
           // them overflow into the bars; the full name stays in the tooltip.
-          width: 104,
+          width: 88,
+          // The category stays the model id (clicks and the filter key on it); only the text is readable.
+          formatter: (value: string) => shortModelName(value),
           overflow: 'truncate',
           ellipsis: '…',
           color: (value: string) =>

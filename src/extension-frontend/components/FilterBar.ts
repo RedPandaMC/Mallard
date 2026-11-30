@@ -5,6 +5,7 @@
  *   3. Model multi-select dropdown (populated from snapshot data)
  *   4. Surface chips (only when >1 surface present)
  */
+import { friendlyModelName } from '../../extension-backend/domain/modelName';
 import { setState, state } from '../store';
 import { postFilter } from '../filterSync';
 import { DatePreset, Filter, Metric, SourceKind, Surface, UsageSnapshot } from '../../extension-backend/domain/types';
@@ -254,7 +255,7 @@ export function mountFilterBar(el: HTMLElement): FilterBarHandle {
       icon.className = `codicon codicon-${activeModels.includes(m) ? 'check' : 'blank'}`;
       icon.setAttribute('aria-hidden', 'true');
       opt.appendChild(icon);
-      const display = m.replace(/^(models\/|gpt-|claude-|gemini-)/, '');
+      const display = friendlyModelName(m);
       opt.append(` ${display.length > 30 ? `${display.slice(0, 29)}…` : display}`);
       opt.title = m; // full model id on hover — the visible label truncates
       opt.addEventListener('click', () => {

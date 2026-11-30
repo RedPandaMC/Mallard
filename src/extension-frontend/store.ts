@@ -38,7 +38,7 @@ export const store = createStore<AppState>()(
       layout: defaultLayout(),
       metric: 'cost',
       filter: {},
-      datePreset: 'month',
+      datePreset: 'all',
       restriction: DEFAULT_RESTRICTION_STATE,
       forcedScheme: null,
     }),

@@ -1,5 +1,6 @@
 import { Metric, UsageSnapshot } from '../../extension-backend/domain/types';
 import { formatCredits, formatMetric, formatMoney, formatTokens } from '../../extension-backend/domain/format';
+import { friendlyModelName } from '../../extension-backend/domain/modelName';
 import { startOf } from '../../extension-backend/util/time';
 
 export interface KpiCardsHandle {
@@ -110,7 +111,8 @@ export function mountKpiCards(el: HTMLElement): KpiCardsHandle {
       // Top model
       if (topModels.length) {
         const m = topModels[0]!;
-        modelVal.textContent = m.key;
+        modelVal.textContent = friendlyModelName(m.key);
+        modelVal.title = m.key; // the id behind the readable name
         modelSub.textContent = formatMetric(
           metric === 'cost' ? m.cost : metric === 'credits' ? m.credits : m.tokens,
           metric,
@@ -118,6 +120,7 @@ export function mountKpiCards(el: HTMLElement): KpiCardsHandle {
         );
       } else {
         modelVal.textContent = '—';
+        modelVal.removeAttribute('title');
         modelSub.textContent = '';
       }
     },
