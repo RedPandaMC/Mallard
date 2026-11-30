@@ -23,7 +23,7 @@ import {
   UsageAggregate,
   UsageSnapshot,
 } from '../domain/types';
-import { DAY_MS, bucketKey, nextBucketStart, startOf } from '../util/time';
+import { DAY_MS, HOUR_MS, bucketKey, nextBucketStart, startOf } from '../util/time';
 import { opt } from '../util/lang';
 import { billingErrorKind } from '../billing/GitHubUsageService';
 import type { IBillingProvider } from '../billing/IBillingProvider';
@@ -330,13 +330,15 @@ export class UsageService implements vscode.Disposable {
     const recordFilter: RecordFilter = filtered
       ? { ...filter, range: filter.range ?? { start: startOf(now - 365 * DAY_MS, 'day'), end: now + DAY_MS } }
       : {};
-    const [data, currentBranchCredits] = await Promise.all([
+    const [data, currentBranchCredits, recent] = await Promise.all([
       this.reader.read(recordFilter, now),
       branch ? this.reader.creditsByBranch(branch) : Promise.resolve(0),
+      this.reader.recentCredits(HOUR_MS, now),
     ]);
 
     const next = this.assembleSnapshot(data, {
       now, userConfig, branch, displayCurrency, fxRate, currentBranchCredits,
+      ...(recent ? { recentCreditsPerHour: recent.credits / (recent.spanMs / HOUR_MS) } : {}),
     });
 
     this.data = next;
@@ -361,9 +363,10 @@ export class UsageService implements vscode.Disposable {
       displayCurrency: string;
       fxRate: number;
       currentBranchCredits: number;
+      recentCreditsPerHour?: number;
     },
   ): SnapshotData {
-    const { now, userConfig, branch, displayCurrency, fxRate, currentBranchCredits } = opts;
+    const { now, userConfig, branch, displayCurrency, fxRate, currentBranchCredits, recentCreditsPerHour } = opts;
 
     // ── Day aggregates (for forecast + chart) ──────────────────────────────
     const dayAggregates: UsageAggregate[] = data.daily.map((row) => ({
@@ -488,6 +491,7 @@ export class UsageService implements vscode.Disposable {
       chartInputs: { dayAggregates, categoryBreakdown, hourlyTimeline, weekday: data.weekday, categoryDaily },
       ...this.billing,
       currentBranchCredits,
+      ...opt('recentCreditsPerHour', recentCreditsPerHour),
       totalEventCount:     data.totals.all.eventCount,
       estimatedEventCount: data.estimatedEventCount,
       ...opt('currentBranch', branch),

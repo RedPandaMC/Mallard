@@ -16,7 +16,7 @@
  * instead of serving the older data as current.
  */
 import type { IUsageStore, PricingSnapshot } from '../domain/contracts';
-import { resolveMultiplier } from '../domain/pricing';
+import { createPricer, resolveMultiplier } from '../domain/pricing';
 import { buildSnapshotSource } from '../domain/snapshotSource';
 import type { SnapshotSourceData } from '../domain/snapshotSource';
 import type { RecordFilter } from '../store/EventRepository';
@@ -33,6 +33,12 @@ export interface ISnapshotReader {
   read(filter: RecordFilter, now: number): Promise<SnapshotSourceData>;
   /** Credits of every request on `branch`: requests per model times the model's multiplier. */
   creditsByBranch(branch: string): Promise<number>;
+  /**
+   * Credits of the requests made in the last `windowMs`, by their own timestamps (to the store's 15-minute
+   * buckets), and the span those buckets cover. A rate from this does not move when old logs are imported.
+   * `undefined` when the reader cannot tell; callers then estimate the rate from refresh history.
+   */
+  recentCredits(windowMs: number, now: number): Promise<{ credits: number; spanMs: number } | undefined>;
 }
 
 export interface SnapshotReaderStore {
@@ -59,6 +65,9 @@ export function filterKey(f: RecordFilter): string {
     list(f.models), list(f.surfaces), list(f.repos), list(f.branches), list(f.sources),
   ]);
 }
+
+/** The store groups usage into 15-minute UTC buckets. */
+const BUCKET_MS = 15 * 60_000;
 
 export class SnapshotReader implements ISnapshotReader {
   private memo: { key: string; data: SnapshotSourceData } | undefined;
@@ -88,6 +97,13 @@ export class SnapshotReader implements ISnapshotReader {
 
     this.memo = { key, data };
     return data;
+  }
+
+  async recentCredits(windowMs: number, now: number): Promise<{ credits: number; spanMs: number }> {
+    const fromMs = Math.floor((now - windowMs) / BUCKET_MS) * BUCKET_MS;
+    const groups = await this.store.aggregateRange({}, { fromMs, toMs: now + 1 });
+    const price = createPricer(this.pricing.snapshot());
+    return { credits: groups.reduce((sum, g) => sum + price(g).credits, 0), spanMs: now - fromMs };
   }
 
   async creditsByBranch(branch: string): Promise<number> {

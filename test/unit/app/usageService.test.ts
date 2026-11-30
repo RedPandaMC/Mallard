@@ -47,6 +47,7 @@ function makeService(data: SnapshotSourceData) {
   const reader: ISnapshotReader = {
     read: async () => data,
     creditsByBranch: async () => 0,
+    recentCredits: async () => undefined,
   };
   const pricing = {
     pricePerCredit: 0.04,

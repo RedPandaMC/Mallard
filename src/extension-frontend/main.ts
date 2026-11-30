@@ -23,6 +23,7 @@ import { filterPatchFromSnapshot, postFilter, reresolveRelativeRange } from './f
 import { mountAddChartMenu } from './addChartMenu';
 import { describeCharts } from './srDescriptions';
 import { escapeHtml } from './escapeHtml';
+import { isClaudeOnly } from '../extension-backend/domain/sources';
 import { CHART_REGISTRY, ChartHooks, RegisteredChart } from './charts/registry';
 import { mountKpiCards } from './components/KpiCards';
 import { mountFilterBar } from './components/FilterBar';
@@ -101,7 +102,7 @@ function mountDashboard(root: HTMLElement): void {
           <img class="wv-brand-logo" src="${escapeHtml(LOGO_SRC)}" alt="" aria-hidden="true" />
           <div>
             <div class="wv-brand-name">Mallard</div>
-            <div class="wv-brand-meta">Copilot spend · instrument</div>
+            <div class="wv-brand-meta">AI coding spend · instrument</div>
           </div>
         </div>
         <div class="wv-header-right">
@@ -163,7 +164,8 @@ function mountDashboard(root: HTMLElement): void {
   const ghHeaderLabel = document.getElementById('gh-header-label')!;
   ghHeaderBtn.addEventListener('click', () => post({ type: 'command', id: 'signIn' }));
   function updateGhHeaderButton(snapshot: import('../extension-backend/domain/types').UsageSnapshot): void {
-    ghHeaderBtn.hidden = false;
+    // GitHub verifies Copilot billing: with only Claude Code data there is nothing for it to check (unless it is already connected).
+    ghHeaderBtn.hidden = isClaudeOnly(snapshot.allSources) && snapshot.authStatus === 'signed-out';
     ghHeaderBtn.classList.remove('wv-gh-header-btn--ok', 'wv-gh-header-btn--err');
     if (snapshot.authStatus === 'signed-in') {
       ghHeaderLabel.textContent = 'Connected';

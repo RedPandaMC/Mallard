@@ -10,6 +10,7 @@
  */
 import { AuthStatus, UsageSnapshot } from '../../extension-backend/domain/types';
 import { formatMoney } from '../../extension-backend/domain/format';
+import { isClaudeOnly } from '../../extension-backend/domain/sources';
 import { post } from '../api';
 
 export interface GitHubBillingStripHandle {
@@ -19,6 +20,7 @@ export interface GitHubBillingStripHandle {
 /** The snapshot fields this strip renders — it re-renders only when they change. */
 function renderKey(s: UsageSnapshot): string {
   const status: AuthStatus = s.authStatus;
+  if (status === 'signed-out') return `${status}|${isClaudeOnly(s.allSources)}`;
   if (status === 'error') return JSON.stringify([status, s.authError ?? null]);
   if (status === 'signed-in') {
     const b = s.githubBilling;
@@ -43,6 +45,7 @@ export function mountGitHubBillingStrip(el: HTMLElement): GitHubBillingStripHand
       const status: AuthStatus = s.authStatus;
 
       if (status === 'signed-out') {
+        if (isClaudeOnly(s.allSources)) return;
         const note = document.createElement('span');
         note.className = 'wv-gh-unverified';
         note.textContent = 'Spend not verified — sign in to GitHub from the header for an authoritative total.';

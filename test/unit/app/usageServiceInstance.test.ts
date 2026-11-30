@@ -40,6 +40,7 @@ function makeReader(data: SnapshotSourceData = EMPTY_DATA): ISnapshotReader {
   return {
     read: async () => data,
     creditsByBranch: async () => 0,
+    recentCredits: async () => undefined,
   };
 }
 
@@ -236,6 +237,7 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
     const reader: ISnapshotReader = {
       read: async () => { reads += 1; return EMPTY_DATA; },
       creditsByBranch: async () => 0,
+      recentCredits: async () => undefined,
     };
     let fireBilling: () => void = () => {};
     const mockBilling: IBillingProvider = {

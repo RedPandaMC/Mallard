@@ -31,7 +31,7 @@ export interface HistorySample {
 /** What the metrics read from a snapshot; a host-side `SnapshotData` satisfies it. */
 export type MetricSnapshot = Pick<
   SnapshotData,
-  'today' | 'budget' | 'forecast' | 'topModels' | 'allModels' | 'byRepo' | 'allRepos' | 'currentBranchCredits'
+  'today' | 'budget' | 'forecast' | 'topModels' | 'allModels' | 'byRepo' | 'allRepos' | 'currentBranchCredits' | 'recentCreditsPerHour'
 > & {
   /** Day-level data, used only for `window7d.credits`. */
   chartInputs?: Pick<SnapshotData['chartInputs'], 'dayAggregates'>;
@@ -113,7 +113,7 @@ export function buildFlatContext(input: FlatContextInput): FlatContext {
   values.set('budget.percentOfIncluded', budget.percentOfIncluded);
   values.set('forecast.projectedCredits', forecast.projectedCredits);
   values.set('forecast.projectedCost', forecast.projectedCost);
-  values.set('velocity.creditsPerHour', creditsPerHour(input.history));
+  values.set('velocity.creditsPerHour', snapshot.recentCreditsPerHour ?? creditsPerHour(input.history));
   values.set('currentBranchCredits', snapshot.currentBranchCredits);
   const week = trailingWeekCredits(snapshot, now);
   if (week !== null) values.set('window7d.credits', week);

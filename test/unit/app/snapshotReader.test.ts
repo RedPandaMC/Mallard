@@ -194,6 +194,25 @@ describe('SnapshotReader — the dashboard read on the store, priced at read tim
     });
   });
 
+  describe('recentCredits', () => {
+    it('prices only requests from the last window, by their own timestamps, however late they were ingested', async () => {
+      const now = Date.UTC(2026, 5, 10, 12, 7);
+      await store.insert([
+        makeRaw({ id: 'recent-1', ts: now - 10 * 60_000, modelId: 'gpt-4o' }),
+        makeRaw({ id: 'recent-2', ts: now - 40 * 60_000, modelId: 'gpt-4o' }),
+        makeRaw({ id: 'old', ts: now - 3 * 3_600_000, modelId: 'gpt-4o' }),
+        makeRaw({ id: 'yesterday', ts: now - 26 * 3_600_000, modelId: 'gpt-4o' }),
+      ]);
+      const { credits, spanMs } = (await reader().recentCredits(3_600_000, now))!;
+      assert.ok(Math.abs(credits - 2 * FROZEN.manifest.models['gpt-4o']!) < 1e-12, 'two requests fall in the window');
+      assert.ok(spanMs >= 3_600_000 && spanMs < 3_600_000 + 15 * 60_000, `the span covers whole 15-minute buckets (${spanMs})`);
+    });
+
+    it('is 0 credits for a window with no requests, and for an empty store', async () => {
+      assert.equal((await reader().recentCredits(3_600_000, Date.UTC(2026, 5, 10)))!.credits, 0);
+    });
+  });
+
   it('works over the in-memory fallback store as well', async () => {
     const memory = new MemoryEventStore();
     await memory.insert([makeRaw({ id: 'a', ts: at(2026, 6, 10, 9), modelId: 'gpt-4o' })]);

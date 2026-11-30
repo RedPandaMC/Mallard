@@ -84,6 +84,7 @@ function harness(opts: {
   const reader: ISnapshotReader = {
     read: async () => BUSY,
     creditsByBranch: async () => 0,
+    recentCredits: async () => undefined,
     ...opts.reader,
   };
   const cfgEmitter = emitter<UserConfig>();
@@ -118,6 +119,15 @@ function deferred<T>() {
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
 describe('UsageService — filtered snapshots do not feed alerts or restriction', () => {
+  it('puts the reader\'s recent rate on the unfiltered snapshot (credits over the span the buckets cover), and none when the reader has none', async () => {
+    const withRate = harness({ reader: { recentCredits: async () => ({ credits: 30, spanMs: 3_600_000 * 1.5 }) } });
+    await withRate.svc.refresh();
+    assert.equal(withRate.svc.currentUnfiltered?.recentCreditsPerHour, 20);
+    const without = harness();
+    await without.svc.refresh();
+    assert.equal(without.svc.currentUnfiltered?.recentCreditsPerHour, undefined);
+  });
+
   it('a filtered compute emits to the UI but not onDidComputeUnfiltered, alerts or history', async () => {
     const { svc, warnings } = harness({ config: baseConfig({ dailyCreditAlert: 1 }) });
     const ui: number[] = [];

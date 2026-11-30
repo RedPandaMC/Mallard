@@ -494,6 +494,11 @@ export interface SnapshotCore {
   currentBranch?: string;
   /** Total credits attributed to the current branch in the visible window. */
   currentBranchCredits: number;
+  /**
+   * Credits per hour over roughly the last hour, from the requests' own timestamps. Alerts read it for
+   * `velocity.creditsPerHour`; when it is absent they estimate the rate from the refresh history instead.
+   */
+  recentCreditsPerHour?: number;
   /** Events in the snapshot window (drives export counters). */
   totalEventCount?: number;
   /** Events whose cost is estimated (log-derived) rather than authoritative. */

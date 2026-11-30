@@ -96,6 +96,22 @@ describe('window7d.credits', () => {
   });
 });
 
+describe('velocity.creditsPerHour: the snapshot\'s recent rate wins over the refresh history', () => {
+  // A first import takes today's credits from 0 to 270 in a few seconds: the history slope reads that as an
+  // enormous spend rate, the requests' own timestamps do not.
+  const burst = [{ ts: 0, todayCredits: 0 }, { ts: 5_000, todayCredits: 270 }];
+
+  it('uses recentCreditsPerHour when the snapshot has it', () => {
+    const ctx = ctxOf({ ...ruleSnapshot(), recentCreditsPerHour: 12 }, burst);
+    assert.equal(mv('velocity.creditsPerHour', ctx), 12);
+  });
+
+  it('falls back to the history slope when it does not', () => {
+    const ctx = ctxOf(ruleSnapshot(), burst);
+    assert.ok(mv('velocity.creditsPerHour', ctx)! > 100_000);
+  });
+});
+
 describe('creditsPerHour (the least-squares spend rate)', () => {
   const sample = (minutes: number, todayCredits: number) => ({ ts: minutes * 60_000, todayCredits });
 

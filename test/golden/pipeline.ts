@@ -492,6 +492,7 @@ function makeKit(
       return data;
     },
     creditsByBranch: (b) => reader.creditsByBranch(b),
+    recentCredits: async () => undefined,
   };
   const userConfig = { get: () => config, onDidChange: () => ({ dispose() {} }) } as unknown as IConfigService;
   const ingest = { getStatus: () => ({ kind: 'ok' as const }), start: async () => {}, dispose() {} } as unknown as IngestService;
@@ -794,6 +795,7 @@ export async function alertSequence(opts: { tz: string }): Promise<AlertStep[]> 
       const reader: ISnapshotReader = {
         read: async () => scriptData(ALERT_SCRIPT[current]!, times[current]!),
         creditsByBranch: async () => ALERT_SCRIPT[current]!.branchCredits,
+        recentCredits: async () => undefined,
       };
       const warnings: string[] = [];
       const alerts = new AlertService({
