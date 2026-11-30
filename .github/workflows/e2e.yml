@@ -75,7 +75,7 @@ jobs:
           GRAFANA_INFLUX_TOKEN=ci-influx-token
           SERVER_DOMAIN=localhost
           API_KEYS=e2e-team:e2e-test-key
-          MQTT_PASSWORD=
+          MQTT_PASSWORD=ci-mqtt-password
           CERT_LABELS=
           WEBHOOK_HMAC_SECRETS=
           EOF
@@ -150,7 +150,7 @@ jobs:
           SERVER_DOMAIN=localhost
           OPENBAO_DEV_ROOT_TOKEN=ci-dev-root-token
           API_KEYS=e2e-team:e2e-test-key
-          MQTT_PASSWORD=
+          MQTT_PASSWORD=ci-mqtt-password
           CERT_LABELS=
           WEBHOOK_HMAC_SECRETS=
           EOF
