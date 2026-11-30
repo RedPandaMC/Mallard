@@ -1,7 +1,7 @@
 import { strict as assert } from 'assert';
 import { buildSnapshot } from '../snapshotFixture';
 import { makeEvent } from '../helpers';
-import { mountHeatmap } from '../../../src/extension-frontend/charts/heatmap';
+import { mountHeatmap, summarize } from '../../../src/extension-frontend/charts/heatmap';
 
 function snapshotAt(now: number, events: Parameters<typeof makeEvent>[0][]) {
   return buildSnapshot(
@@ -165,31 +165,22 @@ describe('heatmap — GitHub-style DOM grid', () => {
       el.remove();
     });
 
-    it('takes the largest side that fits the height and, where it can, the whole year in the width', () => {
+    it('takes the largest side that fits the panel\'s height, however wide it is, so the grid fills the panel', () => {
       const { el, h } = mount();
-      const columns = Number(/repeat\((\d+),/.exec(el.querySelector<HTMLElement>('.wv-heatmap-grid')!.style.gridTemplateColumns)![1]);
-      const byWidth = (w: number): number => Math.floor((w - 30 - (columns - 1) * 3) / columns);
-
-      size = { w: 800, h: 400 }; // width is the limit: all the weeks fit
-      h.resize();
-      assert.equal(cellOf(el), `${byWidth(800)}px`);
-
-      size = { w: 3000, h: 400 }; // roomy: capped at the largest side
-      h.resize();
-      assert.equal(cellOf(el), '20px');
-
-      size = { w: 200, h: 400 }; // narrow: keeps a readable minimum and scrolls sideways
-      h.resize();
-      assert.equal(cellOf(el), '9px');
-
-      size = { w: 3000, h: 100 }; // short: seven rows cannot fit smaller than the minimum
-      h.resize();
-      assert.equal(cellOf(el), '9px');
-
-      size = { w: 3000, h: 150 }; // height is the limit: floor((150 - 32 - 18) / 7)
-      h.resize();
-      assert.equal(cellOf(el), '14px');
+      const side = (w: number, hgt: number): string => { size = { w, h: hgt }; h.resize(); return cellOf(el); };
+      // seven rows, six 3 px gaps and the month row and legend (32 px) must fit the height: floor((259 - 32 - 18) / 7)
+      assert.equal(side(676, 259), '26px', 'the default panel: capped at the largest side');
+      assert.equal(side(240, 259), '26px', 'width does not shrink the cells; the weeks scroll instead');
+      assert.equal(side(3000, 150), '14px', 'height is the limit: floor((150 - 32 - 18) / 7)');
+      assert.equal(side(3000, 100), '9px', 'a short panel cannot go below the minimum');
       el.remove();
     });
+  });
+
+  it('summarises the squares: active days and the busiest day', () => {
+    assert.equal(summarize([]), '');
+    assert.equal(summarize([{ date: '2026-11-01', value: 0 }]), '');
+    assert.equal(summarize([{ date: '2026-11-01', value: 0 }, { date: '2026-11-27', value: 655.4 }]), '1 active day \u00b7 busiest Nov 27 (655.4 cr)');
+    assert.match(summarize([{ date: '2026-03-02', value: 5 }, { date: '2026-03-03', value: 9 }, { date: '2026-03-04', value: 9 }]), /^3 active days \u00b7 busiest Mar 3 \(9 cr\)$/);
   });
 });

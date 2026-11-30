@@ -796,6 +796,8 @@ body {
 .wv-heatmap-body {
   display: flex;
   gap: 3px;
+  /* As wide as the weeks, not the viewport: the sticky weekday labels need a container that scrolls with them. */
+  width: max-content;
 }
 .wv-heatmap-weekday-labels {
   display: grid;
@@ -839,6 +841,13 @@ body {
   font-size: 9px;
   color: var(--w-fg-muted);
   flex-shrink: 0;
+}
+.wv-heatmap-summary {
+  margin-left: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .wv-heatmap-legend-swatch {
   width: 9px;

@@ -20,11 +20,9 @@ const BUCKET_COUNT = 4; // non-zero intensity levels, plus a 0 = "no activity" b
 
 // Cells are squares: one side length for the whole grid, chosen to fit the panel (see `fit`).
 const MIN_CELL = 9;
-const MAX_CELL = 20;
+const MAX_CELL = 26;
 const DEFAULT_CELL = 11;
 const CELL_GAP = 3;
-/** Width of the weekday label column plus its gap to the grid. */
-const LABEL_COLUMN = 30;
 /** Room the month row and the legend take above and below the grid. */
 const CHROME_HEIGHT = 12 + 2 + 4 + 14;
 
@@ -42,6 +40,20 @@ function bucketOf(value: number, max: number): number {
  *  cells, so weekday/month derived here always match the label. */
 function parseLocalDate(dateStr: string): Date {
   return new Date(`${dateStr}T00:00:00`);
+}
+
+/** "46 active days · busiest Nov 27 (655 cr)": what the squares add up to, for the row beside the legend. */
+export function summarize(cells: ReadonlyArray<{ date: string; value: number }>): string {
+  let active = 0;
+  let busiest: { date: string; value: number } | undefined;
+  for (const c of cells) {
+    if (c.value <= 0) continue;
+    active++;
+    if (!busiest || c.value > busiest.value) busiest = c;
+  }
+  if (!busiest) return '';
+  const day = parseLocalDate(busiest.date);
+  return `${active} active day${active === 1 ? '' : 's'} \u00b7 busiest ${MONTH_NAMES[day.getMonth()]} ${day.getDate()} (${formatCredits(busiest.value)} cr)`;
 }
 
 class HeatmapGrid implements HeatmapHandle {
@@ -70,21 +82,16 @@ class HeatmapGrid implements HeatmapHandle {
    *  automatically via the cascade — no re-render needed. */
   reinit(): void {}
 
-  private columns = 0;
-
   /**
-   * The largest square side that keeps all seven rows inside the panel's height and, where the panel is wide
-   * enough, the whole year inside its width; otherwise the grid keeps a readable minimum and scrolls sideways.
+   * The largest square side that keeps all seven rows inside the panel's height, so the grid fills the panel
+   * instead of leaving it empty below a year squeezed into its width. The weeks that do not fit scroll sideways
+   * (the newest is in view).
    */
   private fit(): void {
     const height = this.el.clientHeight;
-    const width = this.el.clientWidth;
-    let cell = DEFAULT_CELL;
-    if (height > 0 && width > 0 && this.columns > 0) {
-      const byHeight = Math.floor((height - CHROME_HEIGHT - 6 * CELL_GAP) / 7);
-      const byWidth = Math.floor((width - LABEL_COLUMN - (this.columns - 1) * CELL_GAP) / this.columns);
-      cell = Math.min(byHeight, Math.max(byWidth, MIN_CELL));
-    }
+    const cell = height > 0
+      ? Math.floor((height - CHROME_HEIGHT - 6 * CELL_GAP) / 7)
+      : DEFAULT_CELL;
     this.el.style.setProperty('--hm-cell', `${Math.min(MAX_CELL, Math.max(MIN_CELL, cell))}px`);
   }
 
@@ -95,7 +102,6 @@ class HeatmapGrid implements HeatmapHandle {
 
     const grid = document.createElement('div');
     grid.className = 'wv-heatmap-grid';
-    this.columns = columns;
     grid.style.gridTemplateColumns = `repeat(${columns}, var(--hm-cell))`;
     grid.style.gridTemplateRows = 'repeat(7, var(--hm-cell))';
 
@@ -167,6 +173,10 @@ class HeatmapGrid implements HeatmapHandle {
     const moreLabel = document.createElement('span');
     moreLabel.textContent = 'More';
     legend.appendChild(moreLabel);
+    const summary = document.createElement('span');
+    summary.className = 'wv-heatmap-summary';
+    summary.textContent = summarize(cells);
+    legend.appendChild(summary);
 
     // A year of weeks is wider than the panel, and the newest week (the one that matters) is at the far end:
     // open scrolled to it, and keep a reader who scrolled back where they were across live re-renders.
