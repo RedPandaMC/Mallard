@@ -145,15 +145,17 @@ describe('buildModelBreakdownData', () => {
       { key: 'anthropic/claude-sonnet-4', credits: 5, cost: 0.2, tokens: 500 },
       { key: 'models/gemini-pro', credits: 2, cost: 0.08, tokens: 200 },
     ];
-    const data = buildModelBreakdownData(tops, 0.04);
+    const data = buildModelBreakdownData(tops);
     assert.deepStrictEqual(data.labels, ['gpt-4o', 'claude-sonnet-4', 'gemini-pro']);
     assert.deepStrictEqual(data.credits, [10, 5, 2]);
     assert.deepStrictEqual(data.costs, [0.4, 0.2, 0.08]);
   });
 
-  it('uses minMultiplier from manifest when models have non-zero multipliers', () => {
+  it('the cheapest-equivalent ghost is the model\'s own cost scaled by cheapest-to-own multiplier, never above the real cost', () => {
     const tops: TopEntry[] = [
-      { key: 'gpt-4o', credits: 10, cost: 0.4, tokens: 1000 },
+      { key: 'claude-opus-4', credits: 10, cost: 2, tokens: 1_000_000 },
+      { key: 'gpt-4o', credits: 5, cost: 0.4, tokens: 1_000_000 },
+      { key: 'some-unpriced-model', credits: 1, cost: 0.1, tokens: 10 },
     ];
     const manifest: PricingManifest = {
       version: 1,
@@ -161,17 +163,18 @@ describe('buildModelBreakdownData', () => {
       updatedAt: '2025-01-01',
       models: { 'gpt-4o': 0.5, 'claude-opus-4': 10 },
     };
-    const data = buildModelBreakdownData(tops, 0.04, manifest);
-    // minMultiplier = min(0.5, 10) = 0.5; cheapest = 1000 * 0.5 * 0.04 = 20
-    assert.ok(data.cheapestEquivalentCosts.length > 0);
-    assert.ok(Math.abs(data.cheapestEquivalentCosts[0]! - 20) < 0.001);
+    const { cheapestEquivalentCosts: ghost, costs } = buildModelBreakdownData(tops, manifest);
+    // minMultiplier = min(0.5, 10) = 0.5: opus at a twentieth of its cost, the cheapest model at its own cost.
+    assert.ok(Math.abs(ghost[0]! - 0.1) < 1e-12, 'a 10x model would cost 0.5/10 as much on the cheapest one');
+    assert.ok(Math.abs(ghost[1]! - 0.4) < 1e-12, 'already the cheapest: the same cost');
+    for (let i = 0; i < ghost.length; i++) assert.ok(ghost[i]! <= costs[i]! + 1e-12, `ghost ${i} stays within the real cost`);
   });
 
   it('strips google/ prefix via shortModelName', () => {
     const tops: TopEntry[] = [
       { key: 'google/gemini-pro', credits: 5, cost: 0.2, tokens: 500 },
     ];
-    const data = buildModelBreakdownData(tops, 0.04);
+    const data = buildModelBreakdownData(tops);
     assert.strictEqual(data.labels[0], 'gemini-pro');
   });
 
@@ -182,7 +185,7 @@ describe('buildModelBreakdownData', () => {
       cost: i * 0.04,
       tokens: i * 100,
     }));
-    const data = buildModelBreakdownData(tops, 0.04);
+    const data = buildModelBreakdownData(tops);
     assert.strictEqual(data.labels.length, 8);
   });
 });
@@ -316,7 +319,7 @@ describe('buildChartData', () => {
 
     const result = buildChartData(
       dayAggs, [], EMPTY_BUDGET, INSUF_FORECAST, now,
-      category, hourly, 0.04, undefined, undefined,
+      category, hourly, undefined, undefined,
       { dailyBarsWindow: 14, topN: 3, heatmapWeeks: 6 },
     );
 
@@ -411,10 +414,10 @@ describe('chartData — window / weeks / topN clamping', () => {
 
   it('REGRESSION: topN is clamped to [1, 50]', () => {
     const tops: TopEntry[] = Array.from({ length: 80 }, (_, i) => ({ key: `m${i}`, credits: i, cost: i, tokens: i }));
-    assert.strictEqual(buildModelBreakdownData(tops, 0.04, undefined, 0).labels.length, 1);
-    assert.strictEqual(buildModelBreakdownData(tops, 0.04, undefined, -3).labels.length, 1);
-    assert.strictEqual(buildModelBreakdownData(tops, 0.04, undefined, 1_000_000).labels.length, 50);
-    assert.strictEqual(buildModelBreakdownData(tops, 0.04, undefined, NaN).labels.length, 8);
+    assert.strictEqual(buildModelBreakdownData(tops, undefined, 0).labels.length, 1);
+    assert.strictEqual(buildModelBreakdownData(tops, undefined, -3).labels.length, 1);
+    assert.strictEqual(buildModelBreakdownData(tops, undefined, 1_000_000).labels.length, 50);
+    assert.strictEqual(buildModelBreakdownData(tops, undefined, NaN).labels.length, 8);
   });
 });
 

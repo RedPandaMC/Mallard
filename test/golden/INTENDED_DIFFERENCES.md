@@ -192,6 +192,7 @@ None are fixed in Phase 1a. Where the new stack fixes one, the matching D entry 
 - **B9 `dims` shrink with any non-range filter** because of the implicit 365-day range (D14): the model/repo/source dropdowns lose entries older than a year while a model filter is active.
 - **B10 (fixed, D8/D19) Built-in budget alert keys use the month index only** (`budget-80-0`), which collides across years; masked today only by the 24 h pruning and in-memory cooldowns (D8).
 - **B11 (fixed, D8/D19) Same-session cooldowns reset on reload**: a window reload re-fires every active built-in and rule alert (cooldowns are in memory only).
+- **B13 (fixed after the cutover) The "cheapest equivalent" ghost bar in By Model was off by orders of magnitude.** It was `tokens x cheapest multiplier x price per credit`, which applies a per-request multiplier once per token: $507 beside a real cost of $0.25. The bar is now the model's own cost scaled by the cheapest-to-own multiplier (never above the real cost). Only `chartData.modelBreakdown.cheapestEquivalentCosts` changed in the recorded `usage` snapshots; `buildChartData` and `buildModelBreakdownData` lost their now-unused `pricePerCredit` parameter.
 - **B12 Claude `thinking` tokens are priced on top of `output_tokens`** (`msg_m05`: 400 thinking at the output rate, 0.0183 total). If Anthropic's `output_tokens` already includes thinking, cost is overstated; the log format carries no `thinking_tokens` field today, so this only matters if a log writes both.
 
 ## Environment notes

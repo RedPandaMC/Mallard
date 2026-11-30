@@ -25,7 +25,7 @@ import {
   UsageEvent,
   WeekdayData,
 } from './types';
-import { PricingManifest } from './pricing';
+import { PricingManifest, resolveMultiplier } from './pricing';
 import { matchesFilter } from './aggregate';
 import { bucketKey, daysInMonth, startOf } from '../util/time';
 
@@ -114,7 +114,6 @@ export function buildDailyBarsData(
 
 export function buildModelBreakdownData(
   topModels: TopEntry[],
-  pricePerCredit: number,
   manifest?: PricingManifest,
   topN = TOP_N,
 ): ModelBreakdownData {
@@ -127,7 +126,13 @@ export function buildModelBreakdownData(
     credits: top.map((m) => m.credits),
     costs: top.map((m) => m.cost),
     tokens: top.map((m) => m.tokens),
-    cheapestEquivalentCosts: top.map((m) => m.tokens * minMultiplier * pricePerCredit),
+    // The same work on the cheapest model: this model's own cost scaled by cheapest-to-own multiplier, so it
+    // can never exceed the real cost. (It used to be tokens x multiplier x price per credit, which counts a
+    // per-request multiplier once per token: thousands of dollars beside real costs of a few, drowning the bars.)
+    cheapestEquivalentCosts: top.map((m) => {
+      const own = resolveMultiplier(m.key, undefined, manifest);
+      return own > 0 ? m.cost * Math.min(1, minMultiplier / own) : m.cost;
+    }),
   };
 }
 
@@ -279,7 +284,6 @@ export function buildChartData(
   now: number,
   categoryBreakdown: CategoryBreakdownData,
   hourlyTimeline: HourlyTimelineData,
-  pricePerCredit: number,
   manifest?: PricingManifest,
   weekdayTotals?: number[],
   display?: DisplayPrefs,
@@ -287,7 +291,7 @@ export function buildChartData(
 ): ChartData {
   return {
     dailyBars: buildDailyBarsData(dayAggregates, budget, forecast, now, display?.dailyBarsWindow),
-    modelBreakdown: buildModelBreakdownData(topModels, pricePerCredit, manifest, display?.topN),
+    modelBreakdown: buildModelBreakdownData(topModels, manifest, display?.topN),
     heatmap: buildHeatmapData(dayAggregates, now, display?.heatmapWeeks),
     categoryBreakdown,
     hourlyTimeline,

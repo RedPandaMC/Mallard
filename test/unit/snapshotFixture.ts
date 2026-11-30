@@ -132,7 +132,6 @@ export function buildSnapshot(events: readonly UsageEvent[], opts: SnapshotOptio
       opts.now,
       buildCategoryBreakdownData(events, opts.filter),
       buildHourlyTimelineData(events, opts.filter),
-      opts.pricePerCredit,
       opts.manifest,
       buildWeekdayTotals(events, opts.filter),
     ),

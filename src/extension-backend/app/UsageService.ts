@@ -169,7 +169,6 @@ export class UsageService implements vscode.Disposable {
         rest.generatedAt,
         chartInputs.categoryBreakdown,
         chartInputs.hourlyTimeline,
-        rest.pricePerCredit,
         this.pricing.currentManifest,
         chartInputs.weekday,
         this.userConfig.get().display,
