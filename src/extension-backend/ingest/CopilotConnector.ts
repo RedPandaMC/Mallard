@@ -1,12 +1,9 @@
 /* c8 ignore next */
 import * as path from 'path';
-import { ParseContext } from './otelParse';
-import { priceRequest, priceTokens } from '../domain/pricing';
-import { UsageEvent } from '../domain/types';
-import { PricingService } from '../pricing/PricingService';
-import { DuckDBFileReader } from '../store/DuckDBFileReader';
-import type { IMetaStore as MetaStore } from '../store/MetaStore';
+import type { RawEvent } from '../domain/contracts';
+import { ParseContext, RowSource } from './otelParse';
 import { BaseFileConnector } from './BaseFileConnector';
+import type { IngestSink } from './BaseFileConnector';
 import {
   AnyRecord,
   fileKeyOf,
@@ -14,17 +11,17 @@ import {
   num,
   parseTimestamp,
   pick,
-  splitCostSimple,
   toSurface,
 } from './connectorUtils';
+import { forwardSlashFilename } from './ndjsonTail';
 import type { CopilotOtelSource } from '../config';
 import type { ConnectorCapabilities, DiscoverResult } from './LogConnector';
 import type { SetupRequirement } from './SetupRequirement';
 import type { IFsWatcher } from './IFsWatcher';
 import type { Logger } from '../util/logger';
 
-/** DuckDB query for the SQLite span source (attached as `mallard_otel`). */
-const SQLITE_SPAN_QUERY = 'SELECT * FROM mallard_otel.spans';
+/** Query for the SQLite span source (Copilot's span database, opened read-only). */
+const SQLITE_SPAN_QUERY = 'SELECT * FROM spans';
 
 /**
  * GitHub Copilot connector. Copilot writes no usage log by default; local usage
@@ -45,15 +42,13 @@ export class CopilotConnector extends BaseFileConnector {
   };
 
   constructor(
-    pricing: PricingService,
-    meta: MetaStore,
-    fileReader: DuckDBFileReader,
+    sink: IngestSink,
     private readonly resolveOtel: () => CopilotOtelSource,
     private readonly setupRequirements: SetupRequirement[] = [],
     fsWatcher?: IFsWatcher,
     logger?: Logger,
   ) {
-    super(pricing, meta, fileReader, fsWatcher, logger);
+    super(sink, fsWatcher, logger);
   }
 
   override getSetupRequirements(): SetupRequirement[] {
@@ -69,13 +64,12 @@ export class CopilotConnector extends BaseFileConnector {
     if (otel.kind === 'sqlite') {
       return { kind: 'sqlite', dbPath: otel.path, query: SQLITE_SPAN_QUERY, allowedRoots: [dir], searchedDirs: [dir] };
     }
-    // Forward slashes for DuckDB glob compatibility on Windows.
     return { globs: [otel.path.replace(/\\/g, '/')], allowedRoots: [dir], searchedDirs: [dir] };
   }
 
-  mapRow(row: AnyRecord, ctx: ParseContext): UsageEvent | null {
-    // OTel spans nest usage under `attributes` (OTLP array or flat map); other
-    // shapes keep fields at the top level.
+  mapRow(row: AnyRecord, ctx: ParseContext, src?: RowSource): RawEvent | null {
+    // OTel spans nest usage under `attributes` (OTLP array or flat map, even
+    // both in one file); other shapes keep fields at the top level.
     const attrs = row['attributes'] !== undefined ? flattenOtelAttributes(row['attributes']) : row;
     const model = pick(attrs, ['gen_ai.request.model', 'gen_ai.response.model', 'model']);
     if (!model) return null;
@@ -85,37 +79,22 @@ export class CopilotConnector extends BaseFileConnector {
     const ts         = parseTimestamp(row) ?? parseTimestamp(attrs);
     if (ts === undefined) return null;
 
-    const { credits, cost: creditCost } = priceRequest(String(model), {
-      pricePerCredit: ctx.pricePerCredit,
-      currency: 'USD',
-      ...(ctx.manifest !== undefined ? { manifest: ctx.manifest } : {}),
-    });
-
-    // Exact per-token cost (inline completions included) when the price feed
-    // knows the model; the credit-multiplier estimate is the fallback.
-    const tokenCost = priceTokens(
-      String(model),
-      { ...(prompt !== undefined ? { prompt } : {}), ...(completion !== undefined ? { completion } : {}) },
-      ctx.tokenPrices,
-    );
-    const cost = tokenCost?.total ?? creditCost;
-
-    const totalTok = (prompt ?? 0) + (completion ?? 0);
-    const costByCategory =
-      tokenCost?.byCategory ??
-      (cost > 0 && totalTok > 0 ? splitCostSimple(cost, prompt ?? 0, totalTok) : undefined);
-
     const surfaceHint =
       pick(attrs, ['gen_ai.operation.surface', 'surface', 'gen_ai.operation.name']) ?? row['name'];
 
-    const fileKey = typeof row['filename'] === 'string' ? fileKeyOf(row['filename']) : 'cp';
+    // Event ids embed a hash of the file with forward
+    // slashes (the spelling earlier versions used), so ids stay what they were; rows of a SQLite database share 'cp'.
+    const fileKey = src !== undefined ? fileKeyOf(forwardSlashFilename(src.file)) : 'cp';
     // An OTel span carries a unique span id; use it so multiple completions to
     // the same model within one reported timestamp (coarse exporter clocks) don't
-    // collapse onto one composite id and get dropped by INSERT OR IGNORE. The
-    // span id is stable in the source, so re-ingest still dedups to one row.
+    // collapse onto one composite id. The span id is stable in the source, so
+    // re-ingest still dedups to one row. Without one, the line's byte offset
+    // keeps same-millisecond, same-model spans apart (and is just as stable).
     const spanId =
       pick(row, ['span_id', 'spanId', 'spanID']) ?? pick(attrs, ['span_id', 'spanId', 'spanID']);
-    const rowKey = spanId ? `${fileKey}:${String(spanId)}` : `${fileKey}:${ts}:${String(model)}`;
+    const rowKey = spanId
+      ? `${fileKey}:${String(spanId)}`
+      : `${fileKey}:${ts}:${String(model)}${src !== undefined ? `:${src.lineStartOffset}` : ''}`;
 
     // Copilot's OTel lines carry no workspace path, so repo/branch can only
     // come from the active-editor heuristic — and only for live rows.
@@ -130,20 +109,21 @@ export class CopilotConnector extends BaseFileConnector {
     const language = rowLanguage !== undefined ? String(rowLanguage) : live ? ctx.language : undefined;
 
     return {
-      id:     `local:${rowKey}`,
+      id: `local:${rowKey}`,
       ts,
       modelId: String(model),
       surface: toSurface(surfaceHint),
-      source:  'local',
-      ...(prompt      !== undefined ? { promptTokens:     prompt }      : {}),
-      ...(completion  !== undefined ? { completionTokens: completion }   : {}),
-      credits,
-      cost,
-      estimated: true,
-      ...(repo   !== undefined ? { repo, attribution: 'heuristic' as const } : {}),
-      ...(branch !== undefined ? { branch } : {}),
-      ...(language !== undefined ? { language } : {}),
-      ...(costByCategory !== undefined ? { costByCategory } : {}),
+      source: 'local',
+      repo: repo ?? null,
+      branch: branch ?? null,
+      attribution: repo !== undefined ? 'heuristic' : null,
+      language: language ?? null,
+      requests: 1,
+      promptTokens: prompt ?? null,
+      completionTokens: completion ?? null,
+      cacheReadTokens: 0,
+      cacheCreationTokens: 0,
+      thinkingTokens: 0,
     };
   }
   /* c8 ignore next */

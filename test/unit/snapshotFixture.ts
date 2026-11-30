@@ -1,11 +1,11 @@
 /**
  * TEST FIXTURE ONLY — an in-memory events → UsageSnapshot builder used by
  * downstream-consumer tests (payload, report, charts, exporter, …) to get a
- * realistic snapshot without spinning up DuckDB.
+ * realistic snapshot without opening a database.
  *
  * This deliberately lives in test/ and NOT in src/: production has exactly one
- * snapshot engine — the DuckDB aggregation in EventReader.readFilteredSnapshot,
- * assembled by UsageService — which is directly tested (see
+ * snapshot engine — the SQL pre-aggregation of SqliteEventStore read through
+ * SnapshotReader, assembled by UsageService — which is directly tested (see
  * store/filteredSnapshot.test.ts, store/snapshotParity.test.ts, and
  * app/usageService.test.ts). Keeping this builder as a test fixture avoids the
  * old "third engine" that ran only in tests and gave false confidence about the
@@ -132,7 +132,6 @@ export function buildSnapshot(events: readonly UsageEvent[], opts: SnapshotOptio
       opts.now,
       buildCategoryBreakdownData(events, opts.filter),
       buildHourlyTimelineData(events, opts.filter),
-      opts.pricePerCredit,
       opts.manifest,
       buildWeekdayTotals(events, opts.filter),
     ),

@@ -38,4 +38,10 @@ describe('runOnboarding', () => {
     assert.equal(first.runs, 1);
     assert.equal(second.runs, 0, 'later steps never run after a dismissal');
   });
+
+  it('returns how many steps were shown, so a manual run can say when there was nothing to do', async () => {
+    assert.equal(await runOnboarding([step('a', { show: false })], fakeCtx), 0);
+    assert.equal(await runOnboarding([step('a'), step('b', { show: false }), step('c')], fakeCtx), 2);
+    assert.equal(await runOnboarding([step('a', { proceed: false }), step('b')], fakeCtx), 1, 'a dismissal still counts the step that was shown');
+  });
 });

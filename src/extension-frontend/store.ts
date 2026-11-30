@@ -1,9 +1,9 @@
 import { createStore } from 'zustand/vanilla';
 import { subscribeWithSelector } from 'zustand/middleware';
+import type { LayoutV2 } from '../extension-backend/domain/contracts';
+import { defaultLayout } from '../extension-backend/domain/layout';
 import {
-  DashboardLayout,
   DatePreset,
-  DEFAULT_DASHBOARD_LAYOUT,
   DEFAULT_RESTRICTION_STATE,
   DEFAULT_USER_CONFIG,
   Filter,
@@ -16,7 +16,7 @@ import {
 export interface AppState {
   snapshot: UsageSnapshot | null;
   config: UserConfig;
-  layout: DashboardLayout;
+  layout: LayoutV2;
   metric: Metric;
   filter: Filter;
   datePreset: DatePreset;
@@ -28,6 +28,8 @@ export interface AppState {
    * initial value from VS Code's active theme kind.
    */
   forcedScheme: 'light' | 'dark' | null;
+  /** True once the user has used the dashboard's own light/dark toggle: from then on the editor theme no longer drives the scheme. */
+  schemeManual: boolean;
 }
 
 export const store = createStore<AppState>()(
@@ -35,12 +37,13 @@ export const store = createStore<AppState>()(
     (): AppState => ({
       snapshot: null,
       config: DEFAULT_USER_CONFIG,
-      layout: DEFAULT_DASHBOARD_LAYOUT,
+      layout: defaultLayout(),
       metric: 'cost',
       filter: {},
-      datePreset: 'month',
+      datePreset: 'all',
       restriction: DEFAULT_RESTRICTION_STATE,
       forcedScheme: null,
+      schemeManual: false,
     }),
   ),
 );

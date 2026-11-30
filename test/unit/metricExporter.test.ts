@@ -20,7 +20,8 @@ import { promises as fs } from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { buildStreamBatch, StreamBatchSerializer } from '../../src/extension-backend/export/payload';
-import { makeEvent } from './helpers';
+import { FROZEN } from '../golden/frozen';
+import { makeRaw } from './helpers';
 import { ExportQueue } from '../../src/extension-backend/export/ExportQueue';
 import type { MetricProtocol, MetricSerializer, SendResult } from '../../src/extension-backend/export/MetricExporter';
 // The real classes are importable now that vscode + mqtt are stubbed by the
@@ -130,8 +131,8 @@ function fakeSerializer(topic = 'test/topic'): MetricSerializer & { serializeCal
 
 function makeSnapshot() {
   return buildStreamBatch([
-    makeEvent({ ts: Date.now() - 1000, modelId: 'gpt-4o', credits: 5, language: 'typescript' }),
-  ]);
+    makeRaw({ ts: Date.now() - 1000, modelId: 'gpt-4o', language: 'typescript' }),
+  ], FROZEN);
 }
 
 // ── MetricExporter DI contract ────────────────────────────────────────────────
@@ -327,7 +328,7 @@ describe('StreamBatchSerializer', () => {
     const events = payload['events'] as Array<Record<string, unknown>>;
     assert.equal(events.length, 1);
     assert.equal(events[0]!['model'], 'gpt-4o');
-    assert.equal(events[0]!['credits'], 5);
+    assert.equal(events[0]!['credits'], 0.33, 'priced at build time: gpt-4o is 0.33 credits in the frozen manifest');
     assert.equal(events[0]!['language'], 'typescript');
     assert.equal(events[0]!['connector'], 'local');
 
@@ -394,7 +395,12 @@ describe('MetricExporter (real class) — flushQueue', () => {
     const exporter = new MetricExporter(protocol, fakeSerializer(), queue);
     holder.exporter = exporter;
     await exporter.export(makeSnapshot());
-    assert.equal(queue.peekAll().length, 1, 'entry left intact when disposed mid-flush');
+    // Updated: this used to expect 1 — the new batch was silently dropped when
+    // the exporter was disposed mid-flush. It is now queued behind the intact
+    // backlog entry so no events are lost.
+    const remaining = queue.peekAll();
+    assert.equal(remaining.length, 2, 'backlog entry left intact, new batch queued behind it');
+    assert.deepEqual(remaining[0]!.payload, { n: 1 });
     await fs.rm(dir, { recursive: true });
   });
 });

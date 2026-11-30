@@ -7,6 +7,8 @@ import type { TooltipComponentOption } from './echarts';
 import { Metric, UsageSnapshot } from '../../extension-backend/domain/types';
 import { formatCredits, formatMoney, formatTokens } from '../../extension-backend/domain/format';
 import { ChartComponent } from './ChartComponent';
+import { shortModelName, friendlyModelName } from '../../extension-backend/domain/modelName';
+import { escapeHtml } from '../escapeHtml';
 import { readTheme } from '../theme';
 
 export interface ModelBreakdownHandle {
@@ -18,6 +20,9 @@ export interface ModelBreakdownHandle {
 
 class ModelBreakdownChart extends ChartComponent {
   protected notMerge = false;
+  // The ghost series only exists in cost mode; replace series on update so
+  // switching metric drops it instead of leaving it merged in by index.
+  protected override replaceMerge = ['series'];
   private metric: Metric = 'credits';
   private focusedModels: ReadonlySet<string> = new Set();
 
@@ -35,9 +40,11 @@ class ModelBreakdownChart extends ChartComponent {
   }
 
   onMount(onModelClick: (label: string) => void): void {
-    this.chart.on('click', (params: unknown) => {
-      const p = params as { name?: string };
-      if (p.name) onModelClick(p.name);
+    this.bind((chart) => {
+      chart.on('click', (params: unknown) => {
+        const p = params as { name?: string };
+        if (p.name) onModelClick(p.name);
+      });
     });
   }
 
@@ -56,7 +63,8 @@ class ModelBreakdownChart extends ChartComponent {
     }
 
     const showGhost = metric === 'cost';
-    const dimmedFg = readTheme().muted;
+    const t = readTheme();
+    const dimmedFg = t.muted;
     const reversedLabels = [...labels].reverse();
     const reversedValues = [...values].reverse();
     const reversedCheapest = [...cheapestEquivalentCosts].reverse();
@@ -83,7 +91,8 @@ class ModelBreakdownChart extends ChartComponent {
           type: 'bar' as const,
           data: reversedCheapest,
           barGap: '-100%',
-          itemStyle: { opacity: 0.18, color: 'currentColor', borderType: 'dashed' as const, borderWidth: 1 },
+          // A concrete colour: canvas-rendered ECharts can't resolve CSS keywords like currentColor.
+          itemStyle: { opacity: 0.18, color: t.fg, borderColor: t.fg, borderType: 'dashed' as const, borderWidth: 1 },
           label: { show: false },
           tooltip: { show: false },
           z: 1,
@@ -99,17 +108,21 @@ class ModelBreakdownChart extends ChartComponent {
           const items = params as unknown as Array<{ name: string; value: number; seriesIndex: number }>;
           const main = items.find((p) => p.seriesIndex === 0);
           if (!main) return '';
-          if (!showGhost) return `${main.name}: ${fmt(main.value)}`;
+          const name = escapeHtml(friendlyModelName(main.name));
+          if (!showGhost) return `${name}: ${escapeHtml(fmt(main.value))}`;
           const cheapIdx = reversedLabels.indexOf(main.name);
           const cheapCost = cheapIdx >= 0 ? (reversedCheapest[cheapIdx] ?? 0) : 0;
           const saving = main.value - cheapCost;
-          const cheapLine = `Cheapest equivalent: ${formatMoney(cheapCost, currency)}`;
-          const saveLine = saving > 0.0001 ? `<br/>Save ${formatMoney(saving, currency)}` : '';
-          return `${main.name}: ${fmt(main.value)}<br/>${cheapLine}${saveLine}`;
+          const cheapLine = `Cheapest equivalent: ${escapeHtml(formatMoney(cheapCost, currency))}`;
+          const saveLine = saving > 0.0001 ? `<br/>Save ${escapeHtml(formatMoney(saving, currency))}` : '';
+          return `${name}: ${escapeHtml(fmt(main.value))}<br/>${cheapLine}${saveLine}`;
         },
       },
-      grid: { left: 120, right: 48, top: 8, bottom: 8, containLabel: false },
-      xAxis: { type: 'value', axisLabel: { formatter: (v: number) => fmt(v), fontSize: 10 } },
+      // The labels size the plot: a fixed 120 px label column left a panel one column wide (about 240 px) a
+      // sliver for the bars, and its value-axis ticks collided. Every bar carries its own value label, so
+      // the value axis is hidden rather than squeezed in.
+      grid: { left: 4, right: 56, top: 8, bottom: 8, containLabel: true },
+      xAxis: { type: 'value', show: false },
       yAxis: {
         type: 'category',
         data: reversedLabels,
@@ -117,11 +130,15 @@ class ModelBreakdownChart extends ChartComponent {
           fontSize: 11,
           // Truncate long model ids to fit the label column instead of letting
           // them overflow into the bars; the full name stays in the tooltip.
-          width: 104,
+          width: 88,
+          // The category stays the model id (clicks and the filter key on it); only the text is readable.
+          formatter: (value: string) => shortModelName(value),
           overflow: 'truncate',
           ellipsis: '…',
+          // Always a concrete colour: a function that returns undefined leaves the label with no colour at all
+          // (canvas ECharts then draws nothing), which hid every model name.
           color: (value: string) =>
-            focused.size > 0 && !focused.has(value) ? dimmedFg : undefined,
+            focused.size > 0 && !focused.has(value) ? dimmedFg : t.fg,
         },
       },
       series: [mainSeries, ...ghostSeries],

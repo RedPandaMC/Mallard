@@ -1,4 +1,5 @@
 import { UsageSnapshot } from '../../extension-backend/domain/types';
+import { trackingMessage } from '../../extension-backend/domain/sources';
 
 export interface StatusBannerHandle {
   update(snapshot: UsageSnapshot): void;
@@ -31,7 +32,7 @@ export function mountStatusBanner(el: HTMLElement): StatusBannerHandle {
         kind = 'warn';
         msg = `Degraded: ${status.reason ?? 'parse errors in log files'}`;
       } else {
-        msg = status.reason ?? 'Tracking from local Copilot logs';
+        msg = status.reason ?? trackingMessage(s.allSources);
       }
 
       banner.dataset.kind = kind;
