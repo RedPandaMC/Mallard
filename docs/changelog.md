@@ -19,6 +19,15 @@
   repeating them.
 - **Wording for Claude Code users.** The header, status pill and GitHub prompts no longer
   talk about Copilot when only Claude Code has data. Model names read "Claude Sonnet 4.5".
+- **Themes.** The dashboard now follows VS Code's light/dark theme when you switch it while the
+  dashboard is open (it used to stay on the theme it opened with and render half-switched); the
+  dashboard's own sun/moon toggle is a manual override that stays until you change it back. Secondary
+  text meets 4.5:1 in both schemes, the status pill is no longer red when all is well, and under Windows
+  High Contrast (forced colors) the activity squares keep their outlines and levels and the charts draw
+  in the system colours instead of light grey on white.
+- **Smaller fixes.** A currency with no exchange rate (a typo, or rates not fetched yet) is shown in USD
+  instead of USD figures under another code; the four KPI cards share the full row; hiding every chart
+  shows a message that points to Add chart; body text is 12 px at the smallest.
 - **Commands.** Simulate Restriction and Show Onboarding say what they found, Enable
   Copilot Usage Tracking explains a missing Copilot Chat instead of printing VS Code's
   internal error, Show Detected Log Path counts locations, and the rebuild command is

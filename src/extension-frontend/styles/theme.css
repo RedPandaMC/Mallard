@@ -175,6 +175,8 @@ body.vscode-high-contrast-light {
   --w-bg-card: #f5f5f5;
   --w-fg: #1a1a1a;
   --w-fg-muted: #555555;
+  --w-fg-subtle: #666666;
+  --w-bg-hover: rgba(0, 0, 0, 0.06);
   --w-border: #e0e0e0;
   --w-grid-line: rgba(0,0,0,0.06);
   --w-input-bg: #ffffff;
@@ -197,7 +199,9 @@ body.vscode-high-contrast-light {
   --w-bg: #1e1e1e;
   --w-bg-card: #252526;
   --w-fg: #d4d4d4;
-  --w-fg-muted: #858585;
+  --w-fg-muted: #9d9d9d;
+  --w-fg-subtle: #949494;
+  --w-bg-hover: rgba(255, 255, 255, 0.07);
   --w-border: #3c3c3c;
   --w-grid-line: rgba(255,255,255,0.04);
   --w-input-bg: #3c3c3c;

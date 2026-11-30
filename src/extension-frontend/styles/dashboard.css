@@ -106,7 +106,7 @@ body {
   align-items: center;
   gap: var(--w-s1);
   padding: 3px var(--w-s2);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   background: transparent;
   border: 1px solid var(--w-border);
@@ -130,7 +130,7 @@ body {
 .wv-brand-meta {
   margin-top: 3px;
   font-family: var(--w-label-font);
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--w-fg-subtle);
@@ -146,7 +146,7 @@ body {
   padding: var(--w-s1) var(--w-s3);
   border-radius: var(--w-r1);
   font-family: var(--w-label-font);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.02em;
   color: var(--w-fg-muted);
   background: var(--w-bg-card);
@@ -155,7 +155,9 @@ body {
 
 .wv-banner[data-kind='empty']   { border-color: var(--w-warn); color: var(--w-warn); }
 .wv-banner[data-kind='warn']    { border-color: var(--w-warn); color: var(--w-warn); }
-.wv-banner[data-kind='ok']      { border-color: var(--w-action); color: var(--w-action); }
+.wv-banner[data-kind='ok']      { color: var(--w-fg); }
+/* All clear is not an alarm: the red accent is for what needs noticing. The dot says "live" in the status colour. */
+.wv-banner[data-kind='ok'] .wv-banner-dot { color: var(--w-status-ok); }
 .wv-banner[data-kind='loading'] { border-color: var(--w-border); color: var(--w-fg-muted); }
 
 .wv-banner-dot {
@@ -256,7 +258,7 @@ body {
 
 .wv-metric-btn {
   padding: var(--w-s1) var(--w-s3);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--w-fg-muted);
   border-radius: calc(var(--w-r2) - 2px);
@@ -275,7 +277,7 @@ body {
 .wv-repo-select {
   padding: var(--w-s1) var(--w-s2);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--w-fg);
   background: var(--w-bg-card);
   border: 1px solid var(--w-border);
@@ -339,7 +341,7 @@ body {
 
 .wv-surface-chip {
   padding: 2px var(--w-s2);
-  font-size: 11px;
+  font-size: 12px;
   border: 1px solid var(--w-border);
   border-radius: 9999px;
   color: var(--w-fg-muted);
@@ -381,7 +383,7 @@ body {
   padding: var(--w-s1) 0;
 }
 .wv-chip-group-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -390,7 +392,7 @@ body {
 .wv-source-chips { display: flex; gap: var(--w-s1); flex-wrap: wrap; }
 .wv-source-chip {
   padding: 2px var(--w-s2);
-  font-size: 11px;
+  font-size: 12px;
   border: 1px solid var(--w-border);
   border-radius: 9999px;
   color: var(--w-fg-muted);
@@ -493,7 +495,7 @@ body {
 .wv-empty-steps strong { color: var(--w-fg); }
 .wv-empty-steps code {
   font-family: var(--w-font-mono);
-  font-size: 11px;
+  font-size: 12px;
   background: var(--w-bg-card);
   padding: 1px 4px;
   border-radius: 3px;
@@ -507,7 +509,7 @@ body {
 }
 
 .wv-empty-reason {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--w-fg-subtle);
   font-style: italic;
 }
@@ -559,7 +561,7 @@ body {
 ───────────────────────────────────────── */
 .wv-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); /* fit, not fill: four cards share the whole row instead of leaving empty tracks at the right */
   gap: var(--w-s3);
   counter-reset: wv-fig;
 }
@@ -634,13 +636,13 @@ body {
 
 .wv-kpi-sub {
   font-family: var(--w-label-font);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--w-fg-muted);
 }
 
 .wv-kpi-label {
   font-family: var(--w-label-font);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -655,7 +657,7 @@ body {
 ───────────────────────────────────────── */
 .wv-section-label {
   font-family: var(--w-label-font);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -786,7 +788,7 @@ body {
   height: 12px;
   padding-left: 3px;
   border-left: 1px solid var(--w-fg-subtle);
-  font-size: 9px;
+  font-size: 10px;
   line-height: 12px;
   font-family: var(--w-label-font);
   color: var(--w-fg-muted);
@@ -812,7 +814,7 @@ body {
   background: var(--w-bg-card);
 }
 .wv-heatmap-weekday-labels span {
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1;
   font-family: var(--w-label-font);
   color: var(--w-fg-muted);
@@ -838,11 +840,12 @@ body {
   display: flex;
   align-items: center;
   gap: 3px;
-  font-size: 9px;
+  font-size: 10px;
   color: var(--w-fg-muted);
   flex-shrink: 0;
 }
 .wv-heatmap-summary {
+  font-size: 12px;
   margin-left: auto;
   white-space: nowrap;
   overflow: hidden;
@@ -880,6 +883,16 @@ body {
   content: '▪ ';
   color: var(--w-action);
 }
+.wv-grid-empty {
+  margin: var(--w-s6) 0;
+  padding: var(--w-s5);
+  border: 1px dashed var(--w-border);
+  border-radius: var(--w-r2);
+  color: var(--w-fg-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.wv-grid-empty[hidden] { display: none; }
 .wv-analysis-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--w-s2); }
 
 /* "Add chart" picker — anchored dropdown under the button. */
@@ -902,10 +915,10 @@ body {
 .wv-add-chart-item { justify-content: flex-start; text-align: left; }
 .wv-add-chart-empty {
   padding: 4px 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--vscode-descriptionForeground);
 }
-.wv-btn--sm { padding: var(--w-s1) var(--w-s2); font-size: 11px; }
+.wv-btn--sm { padding: var(--w-s1) var(--w-s2); font-size: 12px; }
 
 /* The tools (grip + hide) exist only while editing; hidden controls are also out of the tab order. */
 .wv-panel-tools {
@@ -937,7 +950,7 @@ body {
 .wv-chart-section.wv-lifted[data-lift-mode='resize'] { outline-style: dashed; }
 .wv-layout-hint {
   margin: var(--w-s2) 0 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--w-fg-muted);
   max-width: 72ch;
@@ -993,6 +1006,13 @@ body.vscode-high-contrast-light .wv-chart-section.wv-lifted {
 @media (forced-colors: active) {
   .wv-chart-section { border-color: CanvasText; }
   .wv-chart-section.wv-lifted { outline-color: Highlight; }
+  /* The activity squares are colour only, and the system replaces background colours: give every cell an
+     outline and show its level as how much of the Highlight colour fills it. */
+  .wv-heatmap-cell { forced-color-adjust: none; box-sizing: border-box; border: 1px solid CanvasText; background: Canvas; }
+  .wv-heatmap-cell--1 { background: color-mix(in srgb, Highlight 30%, Canvas); }
+  .wv-heatmap-cell--2 { background: color-mix(in srgb, Highlight 55%, Canvas); }
+  .wv-heatmap-cell--3 { background: color-mix(in srgb, Highlight 80%, Canvas); }
+  .wv-heatmap-cell--4 { background: Highlight; }
   .grid-stack > .grid-stack-placeholder > .placeholder-content {
     background-color: transparent;
     border: 2px dashed Highlight;
@@ -1043,7 +1063,7 @@ body.vscode-high-contrast-light .wv-chart-section.wv-lifted {
 .wv-gh-unverified {
   display: inline-block;
   padding: 4px 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--w-fg-muted);
 }
 
@@ -1052,7 +1072,7 @@ body.vscode-high-contrast-light .wv-chart-section.wv-lifted {
   align-items: center;
   gap: var(--w-s2);
   padding: 4px 0;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--w-status-warn);
 }
 
@@ -1061,7 +1081,7 @@ body.vscode-high-contrast-light .wv-chart-section.wv-lifted {
   align-items: center;
   gap: var(--w-s3);
   padding: 4px 0;
-  font-size: 11px;
+  font-size: 12px;
 }
 .wv-gh-badge {
   display: inline-flex;
@@ -1081,7 +1101,7 @@ body.vscode-high-contrast-light .wv-chart-section.wv-lifted {
   background: color-mix(in srgb, var(--w-status-warn) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--w-status-warn) 40%, transparent);
   border-radius: var(--w-r1);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--w-fg);
   margin-top: var(--w-s2);
 }

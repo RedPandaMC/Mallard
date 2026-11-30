@@ -18,7 +18,7 @@ import { GridstackEngine } from './gridstackEngine';
 import { collectPanels, LAYOUT_HINT_ID, panelItemHtml } from './panels';
 import { observeResize } from './resizeFrame';
 import { applyTheme } from './charts/echarts';
-import { applyPalette, setForcedScheme } from './theme';
+import { applyPalette, schemeOfKind, setForcedScheme } from './theme';
 import { filterPatchFromSnapshot, postFilter, reresolveRelativeRange } from './filterSync';
 import { mountAddChartMenu } from './addChartMenu';
 import { describeCharts } from './srDescriptions';
@@ -65,14 +65,14 @@ onMessage((msg) => {
     setState({ restriction: msg.value });
   } else if (msg.type === 'theme') {
     applyPalette(msg.palette, msg.kind);
-    // Only the very first theme message seeds the forced-scheme toggle (so
-    // it starts in sync with VS Code); afterwards the toggle is a manual
-    // override the user controls independently of the editor theme.
-    if (state().forcedScheme === null) {
-      const initial = msg.kind === 'light' || msg.kind === 'high-contrast-light' ? 'light' : 'dark';
-      setState({ forcedScheme: initial });
-      setForcedScheme(initial);
-      updateThemeToggleUI(initial);
+    // The dashboard follows the editor's light/dark theme, now and on every later change, until the user
+    // uses the toggle: only a manual choice is an override. (It used to adopt the theme once, at the first
+    // message, so switching VS Code's theme while a dashboard was open left it half-switched.)
+    if (!state().schemeManual) {
+      const scheme = schemeOfKind(msg.kind);
+      setState({ forcedScheme: scheme });
+      setForcedScheme(scheme);
+      updateThemeToggleUI(scheme);
     }
     applyTheme();
     rerenderAllChartsForTheme?.();
@@ -151,6 +151,7 @@ function mountDashboard(root: HTMLElement): void {
         <div class="wv-sr-only" id="wv-layout-live" role="status" aria-live="polite" aria-atomic="true"></div>
         <div class="wv-section-label">More views</div>
         <div class="grid-stack wv-charts-grid" id="charts-grid">${CHART_REGISTRY.map(panelItemHtml).join('')}</div>
+        <p class="wv-grid-empty" id="grid-empty" role="status" hidden>Every chart is hidden. Use <strong>Add chart</strong> to bring one back.</p>
       </div>
     </div>`;
 
@@ -192,7 +193,7 @@ function mountDashboard(root: HTMLElement): void {
   themeToggleBtn.addEventListener('click', () => {
     const current = state().forcedScheme ?? 'dark';
     const next = current === 'light' ? 'dark' : 'light';
-    setState({ forcedScheme: next });
+    setState({ forcedScheme: next, schemeManual: true });
     setForcedScheme(next);
     updateThemeToggleUI(next);
     applyTheme();
@@ -252,9 +253,18 @@ function mountDashboard(root: HTMLElement): void {
       hint: document.getElementById(LAYOUT_HINT_ID)!,
       live: document.getElementById('wv-layout-live')!,
     },
-    onPersist: (layout) => post({ type: 'setLayout', value: layout }),
+    onPersist: (layout) => {
+      post({ type: 'setLayout', value: layout });
+      syncGridEmpty();
+    },
   });
+  // With no chart visible the area under "More views" would just be blank: say what happened and the way back.
+  const gridEmpty = document.getElementById('grid-empty')!;
+  function syncGridEmpty(): void {
+    gridEmpty.hidden = grid.hiddenPanels().length < CHART_REGISTRY.length;
+  }
   grid.apply(state().layout);
+  syncGridEmpty();
 
   // "Add chart" picker: lists the panels hidden in the layout (the extra
   // charts start life hidden); choosing one adds it back to the grid.
@@ -283,6 +293,7 @@ function mountDashboard(root: HTMLElement): void {
     if (s.layout !== appliedLayout) {
       appliedLayout = s.layout;
       grid.apply(s.layout);
+      syncGridEmpty();
     }
 
     // Model spotlight state — derived from the filter bar's model dropdown

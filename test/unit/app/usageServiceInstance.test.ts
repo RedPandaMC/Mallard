@@ -220,14 +220,26 @@ describe('UsageService — GitHub billing + alert rule notify', () => {
     await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
-  it('applies the config.json currency with a fallback FX rate of 1 when unknown', async () => {
+  it('shows USD, not unconverted figures under another code, when the configured currency has no exchange rate', async () => {
     const eurConfig = makeFakeConfig({ currency: 'EUR' });
     const svc = new UsageService(makeReader(), pricing, ingest, eurConfig, currency);
     await svc.start();
     await new Promise((r) => setTimeout(r, 50));
-    assert.equal(svc.current?.currency, 'EUR');
-    // currentRates() has no EUR entry — the ?? 1 fallback keeps costs unscaled.
+    // currentRates() has no EUR entry: labelling USD amounts "EUR" would be wrong, so the snapshot stays USD.
+    assert.equal(svc.current?.currency, 'USD');
     assert.equal(svc.current?.pricePerCredit, pricing.pricePerCredit);
+    svc.dispose();
+    eurConfig.dispose();
+  });
+
+  it('applies the configured currency, converting by its rate, when there is one', async () => {
+    const eurConfig = makeFakeConfig({ currency: 'EUR' });
+    const rated = { currentRates: () => ({ EUR: 0.5 }), onDidChange: () => ({ dispose() {} }) } as unknown as CurrencyService;
+    const svc = new UsageService(makeReader(), pricing, ingest, eurConfig, rated);
+    await svc.start();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(svc.current?.currency, 'EUR');
+    assert.equal(svc.current?.pricePerCredit, pricing.pricePerCredit * 0.5);
     svc.dispose();
     eurConfig.dispose();
   });

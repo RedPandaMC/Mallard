@@ -316,9 +316,12 @@ export class UsageService implements vscode.Disposable {
     const branch = activeBranch();
 
     // `mallard.currency`: set from Settings or the dashboard's currency selector.
-    const displayCurrency = userConfig.currency ?? 'USD';
+    // A currency with no exchange rate (a typo such as "ZZZ", or rates not fetched yet) is shown in USD, not as
+    // USD figures wearing another currency's code; the dashboard follows once the rates arrive.
+    const requestedCurrency = userConfig.currency ?? 'USD';
     const fxRates = this.currency.currentRates();
-    const fxRate = displayCurrency !== 'USD' ? (fxRates[displayCurrency] ?? 1) : 1;
+    const displayCurrency = requestedCurrency === 'USD' || fxRates[requestedCurrency] !== undefined ? requestedCurrency : 'USD';
+    const fxRate = displayCurrency !== 'USD' ? fxRates[displayCurrency]! : 1;
 
     // One read path for every filter. No filter reads all of history; a filter
     // without a range gets the last 365 days (so a model filter does not drag

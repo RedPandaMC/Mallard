@@ -19,6 +19,11 @@ function themeVar(token: string, vscodeVar: string, fallback: string): string {
 
 type ForcedScheme = 'light' | 'dark';
 
+/** The dashboard's light or dark scheme for an editor theme kind (the high-contrast kinds fold into their base). */
+export function schemeOfKind(kind: ThemeKind): ForcedScheme {
+  return kind === 'light' || kind === 'high-contrast-light' ? 'light' : 'dark';
+}
+
 function forcedScheme(): ForcedScheme | null {
   const forced = document.documentElement.getAttribute('data-force-scheme');
   return forced === 'light' || forced === 'dark' ? forced : null;
@@ -106,7 +111,42 @@ function seriesColors(): string[] {
   return fallback.map((fb, i) => cssVar(`--w-series-${i + 1}`, fb));
 }
 
+/** True in Windows High Contrast ("forced colors"): the browser replaces page colours with the user's system colours. */
+function forcedColorsActive(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(forced-colors: active)').matches;
+}
+
+/** A CSS system colour resolved to the concrete value a canvas can draw with. */
+function systemColor(name: string): string {
+  const probe = document.createElement('span');
+  probe.style.color = name;
+  probe.style.display = 'none';
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved || name;
+}
+
+/**
+ * Charts draw on canvases the browser does not recolour, so under forced colors they must use the system
+ * colours themselves: our own light-grey text on a page the system has made white is unreadable.
+ */
+function forcedColorsTheme(): MallardTheme {
+  const text = systemColor('CanvasText');
+  const canvas = systemColor('Canvas');
+  const highlight = systemColor('Highlight');
+  return {
+    bg: canvas, card: canvas, fg: text, muted: text, border: text,
+    tooltipBg: canvas, tooltipFg: text,
+    labelFont: cssVar('--w-label-font', "'IBM Plex Mono', monospace"),
+    series: [highlight, text, systemColor('GrayText'), systemColor('LinkText'), systemColor('VisitedText'), systemColor('ButtonText')],
+    accent: highlight, sevOk: text, sevWarn: highlight, sevOver: highlight,
+    highContrast: true,
+  };
+}
+
 export function readTheme(): MallardTheme {
+  if (forcedColorsActive()) return forcedColorsTheme();
   const body = document.body.classList;
   return {
     bg: themeVar('--w-bg', '--vscode-editor-background', '#1e1e1e'),

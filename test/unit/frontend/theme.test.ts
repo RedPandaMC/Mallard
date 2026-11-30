@@ -1,7 +1,7 @@
 import { strict as assert } from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { applyPalette, buildEChartsTheme, readTheme, setForcedScheme } from '../../../src/extension-frontend/theme';
+import { applyPalette, buildEChartsTheme, readTheme, schemeOfKind, setForcedScheme } from '../../../src/extension-frontend/theme';
 import { contrastRatio, parseColor } from '../../../src/extension-frontend/color';
 
 const root = document.documentElement;
@@ -147,5 +147,28 @@ describe('theme.css', () => {
   it('the high-contrast border falls back to the panel border rather than to itself', () => {
     const hc = css.match(/body\.vscode-high-contrast,\s*body\.vscode-high-contrast-light\s*\{([^}]*)\}/)![1]!;
     assert.match(hc, /--w-border:\s*var\(--vscode-contrastBorder,\s*var\(--vscode-panel-border/);
+  });
+
+  it('schemeOfKind folds the editor theme kinds into the dashboard\'s light or dark', () => {
+    assert.equal(schemeOfKind('dark'), 'dark');
+    assert.equal(schemeOfKind('high-contrast'), 'dark');
+    assert.equal(schemeOfKind('light'), 'light');
+    assert.equal(schemeOfKind('high-contrast-light'), 'light');
+  });
+
+  it('under forced colors (Windows High Contrast) the chart theme is the system colours, not the dashboard palette', () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('forced-colors'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
+    try {
+      const t = readTheme();
+      assert.equal(t.fg, t.muted, 'one text colour: nothing is a lighter grey');
+      assert.equal(t.border, t.fg);
+      assert.equal(t.bg, t.card);
+      assert.notEqual(t.accent, t.fg);
+      assert.equal(t.series.length, 6);
+      assert.equal(t.highContrast, true);
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

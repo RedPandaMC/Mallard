@@ -28,6 +28,8 @@ export interface AppState {
    * initial value from VS Code's active theme kind.
    */
   forcedScheme: 'light' | 'dark' | null;
+  /** True once the user has used the dashboard's own light/dark toggle: from then on the editor theme no longer drives the scheme. */
+  schemeManual: boolean;
 }
 
 export const store = createStore<AppState>()(
@@ -41,6 +43,7 @@ export const store = createStore<AppState>()(
       datePreset: 'all',
       restriction: DEFAULT_RESTRICTION_STATE,
       forcedScheme: null,
+      schemeManual: false,
     }),
   ),
 );
