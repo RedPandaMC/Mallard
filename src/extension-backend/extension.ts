@@ -19,6 +19,7 @@ import { SidebarView } from './ui/SidebarView';
 import { formatCredits } from './domain/format';
 import { severityFor } from './domain/budget';
 import { runOnboardingIfNeeded, showOnboarding } from './onboarding';
+import { simulationSummary } from './app/simulationSummary';
 import { FLAG_REMOTE_COPILOT_WARNED, getFlag, setFlag } from './app/EphemeralFlags';
 import { defaultLogger } from './util/logger';
 import { buildReconcileInput } from './wiring/wireRestriction';
@@ -275,7 +276,7 @@ function registerCommands(context: vscode.ExtensionContext, c: Container): void 
     const paths = usage.getLogPaths();
     if (paths.length > 0) {
       void vscode.window.showInformationMessage(
-        `Mallard: Watching ${paths.length} log file(s): ${paths.join(', ')}`,
+        `Mallard: Watching ${paths.length} log location${paths.length === 1 ? '' : 's'}: ${paths.join(', ')}`,
       );
       return;
     }
@@ -310,6 +311,7 @@ function registerCommands(context: vscode.ExtensionContext, c: Container): void 
     simulationChannel.clear();
     simulationChannel.appendLine(JSON.stringify(report, null, 2));
     simulationChannel.show(true);
+    void vscode.window.showInformationMessage(`Mallard: ${simulationSummary(report)}`);
   });
 
   reg('mallard.exportData', async () => {

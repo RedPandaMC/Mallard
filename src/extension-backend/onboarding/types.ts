@@ -30,14 +30,17 @@ export interface OnboardingStep {
   run(ctx: OnboardingContext): Promise<boolean>;
 }
 
-/** Runs each step in order, stopping early if any step signals dismissal. */
+/** Runs each step in order, stopping early if any step signals dismissal. Returns how many steps were shown. */
 export async function runOnboarding(
   steps: readonly OnboardingStep[],
   ctx: OnboardingContext,
-): Promise<void> {
+): Promise<number> {
+  let shown = 0;
   for (const step of steps) {
     if (!(await step.shouldShow(ctx))) continue;
+    shown++;
     const proceed = await step.run(ctx);
-    if (!proceed) return;
+    if (!proceed) return shown;
   }
+  return shown;
 }

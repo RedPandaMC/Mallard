@@ -57,7 +57,7 @@ export function failedSidebarHtml(message: string): string {
   <h3>Mallard failed to start</h3>
   <p>${escapeHtml(message)}</p>
   <p>See the &ldquo;Mallard&rdquo; Output panel for details. If the local database is corrupt, run
-  &ldquo;Mallard: Rebuild Ingested Data&rdquo; from the Command Palette to reset it.</p>
+  &ldquo;Mallard: Clear and Rebuild Ingested Data&rdquo; from the Command Palette to reset it.</p>
 </body>
 </html>`;
 }

@@ -1005,6 +1005,17 @@ body.vscode-high-contrast-light .wv-chart-section.wv-lifted {
   .wv-filter-bar { flex-wrap: wrap; }
 }
 
+/* A very narrow editor pane (a split next to the sidebar can leave ~200-300 px): one card per row so the figures
+   get the whole width instead of collapsing to "$…", and the header controls and range chips wrap rather than
+   run past the edge. */
+@media (max-width: 420px) {
+  .wv-kpi-grid { grid-template-columns: 1fr; }
+  .wv-kpi-value { font-size: 28px; }
+  .wv-header-right { flex-wrap: wrap; justify-content: flex-end; }
+  .wv-brand { min-width: 0; }
+  .wv-date-presets { flex-wrap: wrap; }
+}
+
 /* ─────────────────────────────────────────
    GitHub billing strip
 ───────────────────────────────────────── */

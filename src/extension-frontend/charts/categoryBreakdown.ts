@@ -15,6 +15,8 @@ const LABELS: Record<string, string> = {
   output: 'Output',
   tool: 'Tool',
   thinking: 'Thinking',
+  cache_read: 'Cache read',
+  cache_creation: 'Cache write',
   unknown: 'Other',
 };
 
@@ -47,12 +49,14 @@ class CategoryBreakdownChart extends ChartComponent {
           return `${escapeHtml(item.name)}: ${escapeHtml(formatMoney(item.value, currency))} (${item.percent}%)`;
         },
       },
-      legend: { bottom: 0, textStyle: { fontSize: 11 } },
+      // The legend scrolls on one line instead of wrapping to as many rows as a narrow panel needs, and the
+      // ring is sized to leave that line clear: stacked rows used to run up into the donut.
+      legend: { type: 'scroll', bottom: 0, itemGap: 10, itemWidth: 12, itemHeight: 8, textStyle: { fontSize: 11 } },
       series: [
         {
           type: 'pie',
-          radius: ['40%', '68%'],
-          center: ['50%', '44%'],
+          radius: ['36%', '60%'],
+          center: ['50%', '42%'],
           avoidLabelOverlap: true,
           label: { show: false },
           data,

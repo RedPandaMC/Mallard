@@ -25,7 +25,7 @@ ID `mallard.refresh`. Re-scans discovered log files and recomputes the dashboard
 You rarely need this: Mallard watches the log files and updates within a second or
 two of new entries. Use it after switching machines or if a view looks stale.
 
-## Mallard: Rebuild Ingested Data (Re-ingest From Scratch)
+## Mallard: Clear and Rebuild Ingested Data (Re-ingest From Scratch)
 
 ID `mallard.clearData`. Asks for confirmation, then wipes recorded usage
 events and re-parses every connector log from scratch. Your budget/alert

@@ -337,6 +337,8 @@ export interface TopEntry {
   credits: number;
   cost: number;
   tokens: number;
+  /** A readable name for display when the key is an id (the sidebar sets it for models); the key stays the identity. */
+  label?: string;
   /**
    * Fraction of this entry's cost attributed by the active-editor heuristic
    * rather than recorded in the source log (0..1). Only set on per-repo

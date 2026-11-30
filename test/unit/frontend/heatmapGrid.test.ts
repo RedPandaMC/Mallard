@@ -80,4 +80,53 @@ describe('heatmap — GitHub-style DOM grid', () => {
     assert.doesNotThrow(() => h.resize());
     el.remove();
   });
+
+  describe('scroll position', () => {
+    // jsdom does no layout: stand in for a grid 900 px wide in a 300 px panel, and keep the scroll offset.
+    const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+    const saved = ['scrollWidth', 'clientWidth', 'scrollLeft'].map((k) => [k, Object.getOwnPropertyDescriptor(proto, k)] as const);
+    const offsets = new WeakMap<object, number>();
+    beforeEach(() => {
+      Object.defineProperty(proto, 'scrollWidth', { configurable: true, get: () => 900 });
+      Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => 300 });
+      Object.defineProperty(proto, 'scrollLeft', {
+        configurable: true,
+        get(this: object) { return offsets.get(this) ?? 0; },
+        set(this: object, v: number) { offsets.set(this, v); },
+      });
+    });
+    afterEach(() => {
+      for (const [k, d] of saved) {
+        if (d) Object.defineProperty(proto, k, d);
+        else delete proto[k];
+      }
+    });
+
+    const scrollOf = (el: HTMLElement): HTMLElement => el.querySelector<HTMLElement>('.wv-heatmap-scroll')!;
+
+    it('opens on the newest week, not the oldest', () => {
+      const now = Date.now();
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      mountHeatmap(el).update(snapshotAt(now, [{ ts: now, credits: 100 }]));
+      assert.equal(scrollOf(el).scrollLeft, 900);
+      el.remove();
+    });
+
+    it('a live re-render keeps a reader who scrolled back where they were, and follows one who is at the end', () => {
+      const now = Date.now();
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      const h = mountHeatmap(el);
+      const snap = snapshotAt(now, [{ ts: now, credits: 100 }]);
+      h.update(snap);
+      scrollOf(el).scrollLeft = 120; // scrolled back to look at earlier weeks
+      h.update(snap);
+      assert.equal(scrollOf(el).scrollLeft, 120);
+      scrollOf(el).scrollLeft = 600; // 600 + 300 is the end of 900
+      h.update(snap);
+      assert.equal(scrollOf(el).scrollLeft, 900, 'at the end stays at the end');
+      el.remove();
+    });
+  });
 });

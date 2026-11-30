@@ -136,10 +136,22 @@ class HeatmapGrid implements HeatmapHandle {
     moreLabel.textContent = 'More';
     legend.appendChild(moreLabel);
 
+    // A year of weeks is wider than the panel, and the newest week (the one that matters) is at the far end:
+    // open scrolled to it, and keep a reader who scrolled back where they were across live re-renders.
+    const previous = this.el.querySelector<HTMLElement>('.wv-heatmap-scroll');
+    const keep = previous && previous.scrollLeft + previous.clientWidth < previous.scrollWidth - 2 ? previous.scrollLeft : null;
+
     this.el.innerHTML = '';
     this.el.classList.add('wv-heatmap');
     this.el.appendChild(scroll);
     this.el.appendChild(legend);
+
+    const place = (): void => {
+      scroll.scrollLeft = keep ?? scroll.scrollWidth;
+    };
+    place();
+    // The panel may not have been laid out yet (lazy mount, hidden until it scrolls into view).
+    requestAnimationFrame(place);
   }
 }
 

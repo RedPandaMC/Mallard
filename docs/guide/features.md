@@ -110,7 +110,7 @@ A dropdown in the dashboard filters all charts and KPIs to a single repo. How an
 |---|---|
 | **Authoritative** | The log line itself names the workspace. Claude Code records the session's working directory per line, so its events are attributed reliably — even when old sessions are ingested later. |
 | **Heuristic** (`≈`) | Copilot's logs carry no workspace path, so live events are attributed to the repo of the active editor at parse time — usually right, but a guess. Repos with heuristic spend are marked `≈` in the dropdown and the repository chart. |
-| **Unattributed** | No trustworthy signal. Historical events found during a backfill (first install, or **Rebuild Ingested Data**) are never attributed by the heuristic — the usage happened before the current editor state existed, so guessing would silently blame the wrong repo. They land in the `unattributed` bucket instead. |
+| **Unattributed** | No trustworthy signal. Historical events found during a backfill (first install, or **Clear and Rebuild Ingested Data**) are never attributed by the heuristic — the usage happened before the current editor state existed, so guessing would silently blame the wrong repo. They land in the `unattributed` bucket instead. |
 
 An event's attribution is fixed when it is first stored and never silently relabeled by a later re-read.
 

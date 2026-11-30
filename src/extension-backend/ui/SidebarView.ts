@@ -6,6 +6,8 @@
  */
 import * as vscode from 'vscode';
 import { UsageService } from '../app/UsageService';
+import { friendlyModelName } from '../domain/modelName';
+import type { UsageSnapshot } from '../domain/types';
 import { getNonce } from '../util/nonce';
 import { isHostBoundMsg, WebviewBoundMsg } from './messaging';
 import { escapeHtml } from '../../extension-frontend/escapeHtml';
@@ -38,6 +40,9 @@ export class SidebarView implements vscode.WebviewViewProvider {
     const post = (msg: WebviewBoundMsg): void => {
       void webviewView.webview.postMessage(msg);
     };
+    // The list shows readable model names; the id stays the key a click filters by.
+    const postSnapshot = (s: UsageSnapshot): void =>
+      post({ type: 'snapshot', payload: { ...s, topModels: s.topModels.map((m) => ({ ...m, label: friendlyModelName(m.key) })) } });
 
     webviewView.webview.onDidReceiveMessage(
       (raw: unknown) => {
@@ -45,7 +50,7 @@ export class SidebarView implements vscode.WebviewViewProvider {
         switch (raw.type) {
           case 'ready': {
             const s = this.usage.current;
-            if (s) post({ type: 'snapshot', payload: s });
+            if (s) postSnapshot(s);
             break;
           }
           case 'command':
@@ -67,7 +72,7 @@ export class SidebarView implements vscode.WebviewViewProvider {
     this.disposables.push(
       this.usage.onDidChangeSnapshot(() => {
         const s = this.usage.current;
-        if (s) post({ type: 'snapshot', payload: s });
+        if (s) postSnapshot(s);
       }),
       this.usage.onAlertFired(({ message }) => post({ type: 'alertFired', message })),
     );
@@ -356,7 +361,7 @@ export class SidebarView implements vscode.WebviewViewProvider {
 
       // Budget
       html += '<div class="sb-section" id="budget-section">';
-      html += '<div class="sb-section-label">Budget</div>';
+      html += '<div class="sb-section-label">' + (hasBudget ? 'Budget' : 'Spend') + '</div>';
       if (hasBudget) {
         const lit = Math.round((Math.min(pct, SCALE_MAX) / SCALE_MAX) * SEGMENTS);
         let segs = '';
@@ -385,7 +390,7 @@ export class SidebarView implements vscode.WebviewViewProvider {
         const selected = new Set(snap.filter && snap.filter.models ? snap.filter.models : []);
         html += '<div class="sb-divider"></div>';
         html += '<div class="sb-section">';
-        html += '<div class="sb-section-label">By model</div>';
+        html += '<div class="sb-section-label">By model' + (snap.filter && snap.filter.range ? '' : ' \u00b7 all time') + '</div>';
         html += '</div>';
         for (let i = 0; i < Math.min(models.length, 8); i++) {
           const m = models[i];
@@ -398,7 +403,7 @@ export class SidebarView implements vscode.WebviewViewProvider {
           html += '<button type="button" class="sb-model-row' + (isSelected ? ' sb-model-row--selected' : '')
             + '" data-model="' + escHtml(m.key) + '" aria-pressed="' + isSelected + '">';
           html += '<div class="sb-model-info">';
-          html += '<div class="sb-model-name">' + escHtml(m.key) + '</div>';
+          html += '<div class="sb-model-name" title="' + escHtml(m.key) + '">' + escHtml(m.label || m.key) + '</div>';
           html += '<div class="sb-model-bar-track">';
           html += '<div class="sb-model-bar-fill" style="width:' + w + '%;' + barStyle + '"></div>';
           html += '</div></div>';

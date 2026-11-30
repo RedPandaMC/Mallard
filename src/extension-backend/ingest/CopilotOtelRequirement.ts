@@ -8,6 +8,16 @@ import type { ApplyResult, SetupRequirement } from './SetupRequirement';
 const COPILOT_SECTION = 'github.copilot.chat';
 const OUTFILE_NAME = 'copilot-otel.jsonl';
 
+/** What to tell the user when the Copilot settings cannot be written. */
+export function copilotTelemetryFailure(err: unknown): string {
+  const detail = err instanceof Error ? err.message : String(err);
+  // VS Code refuses to write a setting no installed extension declares: here, Copilot Chat itself.
+  if (/not a registered configuration/i.test(detail)) {
+    return 'Mallard could not enable Copilot telemetry: the GitHub Copilot Chat extension is not installed or enabled, so its settings do not exist yet. Install or enable it, then run this again.';
+  }
+  return `Mallard could not enable Copilot telemetry: ${detail}`;
+}
+
 /**
  * Concrete [[SetupRequirement]] for GitHub Copilot: enable its OpenTelemetry
  * file exporter so it writes local usage Mallard can ingest. `apply` points the
@@ -37,7 +47,7 @@ export class CopilotOtelRequirement implements SetupRequirement {
       await writeSetting(COPILOT_SECTION, 'otel.exporterType', 'file');
       await writeSetting(COPILOT_SECTION, 'otel.outfile', outfile);
     } catch (err) {
-      return { ok: false, message: `Mallard could not enable Copilot telemetry: ${String(err)}` };
+      return { ok: false, message: copilotTelemetryFailure(err) };
     }
     return {
       ok: true,
