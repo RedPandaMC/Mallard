@@ -125,7 +125,14 @@ describe('buildContainer — exporter lifecycle', () => {
       secretCbs[0]!({ key: SECRET_KEYS.mqttPassword });
       secretCbs[0]!({ key: SECRET_KEYS.webhookSigningSecret });
       disposeAll(context); // shut down while rebuilds are still building
-      await tick(80);
+      // Wait for the queued rebuilds to finish rather than for a fixed time: a slow runner takes longer than any
+      // guess. A leak would keep `live` non-empty, so the loop ends by quiet (nothing new built, nothing live).
+      let quiet = 0;
+      for (let i = 0, seen = built; i < 200 && quiet < 5; i++) {
+        await tick(20);
+        quiet = built === seen && live.size === 0 ? quiet + 1 : 0;
+        seen = built;
+      }
       assert.deepEqual([...live], [], 'every exporter ever built has been disposed');
     } finally {
       await removeDir(dir);
