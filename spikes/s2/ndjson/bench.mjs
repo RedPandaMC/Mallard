@@ -71,7 +71,9 @@ async function incremental(file) {
   const full = await scanFile(file, { needle: NEEDLE, onLine: (l) => consume(l.toString('utf8'), st) });
   const fullMs = performance.now() - t0;
   let offset = full.nextOffset;
-  const size0 = fs.statSync(file).size;
+  // One descriptor for every size check and append, so nothing re-resolves the path between a check and a write.
+  const fd = fs.openSync(file, 'a+');
+  const size0 = fs.fstatSync(fd).size;
   if (offset !== size0) throw new Error(`full scan offset ${offset} != size ${size0}`);
   const gen = new LineGen({ seed: 9001 });
   const rounds = [];
@@ -83,10 +85,8 @@ async function incremental(file) {
     const last = lines[999];
     const cut = Math.floor(last.length * 0.4);
     const head = `${lines.slice(0, 999).join('\n')}\n${last.slice(0, cut)}`;
-    const fdA = fs.openSync(file, 'a');
-    fs.writeSync(fdA, head);
-    const sizeAfterAppend = fs.fstatSync(fdA).size;
-    fs.closeSync(fdA);
+    fs.writeSync(fd, head);
+    const sizeAfterAppend = fs.fstatSync(fd).size;
     const expectNext = sizeAfterAppend - Buffer.byteLength(last.slice(0, cut));
     const stA = newState();
     const a0 = performance.now();
@@ -98,18 +98,17 @@ async function incremental(file) {
     if (sa.hits !== expectHits || sa.nextOffset !== expectNext) throw new Error(`incremental mismatch: hits ${sa.hits}/${expectHits} next ${sa.nextOffset}/${expectNext}`);
     offset = sa.nextOffset;
     // writer finishes the line
-    const fdB = fs.openSync(file, 'a');
-    fs.writeSync(fdB, `${last.slice(cut)}\n`);
-    fs.closeSync(fdB);
+    fs.writeSync(fd, `${last.slice(cut)}\n`);
     const stB = newState();
     const b0 = performance.now();
     const sb = await scanFile(file, { startOffset: offset, needle: NEEDLE, onLine: (l) => consume(l.toString('utf8'), stB) });
     const bMs = performance.now() - b0;
     const expectLast = last.includes(NEEDLE) ? 1 : 0;
-    if (sb.hits !== expectLast || sb.nextOffset !== fs.statSync(file).size) throw new Error('resume after partial line mismatch');
+    if (sb.hits !== expectLast || sb.nextOffset !== fs.fstatSync(fd).size) throw new Error('resume after partial line mismatch');
     offset = sb.nextOffset;
     rounds.push({ appendedBytes: sizeAfterAppend - size0, headHashMs: headMs, scan1000Ms: aMs, scan1000Block: sa.maxSyncMs, hits: sa.hits, resumeLastLineMs: bMs, h0 });
   }
+  fs.closeSync(fd);
   return { fullMs, rounds };
 }
 

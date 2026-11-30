@@ -24,6 +24,12 @@ function formatArg(arg: unknown): string {
   }
 }
 
+/**
+ * Messages and arguments can carry text from files, logs or settings; a newline in it would let that text
+ * forge a log line of its own, so every entry stays on one line (a stack trace is joined with a literal backslash-n).
+ */
+const oneLine = (s: string): string => s.replace(/\r?\n/g, '\\n').replace(/\r/g, '\\n');
+
 export class ConsoleLogger implements Logger {
   private sink: LogSink | undefined;
 
@@ -41,9 +47,6 @@ export class ConsoleLogger implements Logger {
 
   private mirror(level: string, tag: string, msg: string, args: unknown[]): void {
     if (!this.sink) return;
-    // Messages and arguments can carry text from files, logs or settings; a newline in it would let that text
-    // forge a log line of its own, so every entry stays on one line (a stack trace is joined with a literal backslash-n).
-    const oneLine = (s: string): string => s.replace(/\r?\n/g, '\\n').replace(/\r/g, '\\n');
     const rest = oneLine(args.map(formatArg).join(' '));
     try {
       this.sink.appendLine(`${new Date().toISOString()} [${level}] [${oneLine(tag)}] ${oneLine(msg)}${rest ? ' ' + rest : ''}`);
@@ -53,18 +56,18 @@ export class ConsoleLogger implements Logger {
   }
 
   debug(tag: string, msg: string, ...args: unknown[]): void {
-    console.debug(`[mallard:${tag}]`, msg, ...args);
+    console.debug(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...args);
   }
   info(tag: string, msg: string, ...args: unknown[]): void {
-    console.log(`[mallard:${tag}]`, msg, ...args);
+    console.log(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...args);
     this.mirror('info', tag, msg, args);
   }
   warn(tag: string, msg: string, ...args: unknown[]): void {
-    console.warn(`[mallard:${tag}]`, msg, ...args);
+    console.warn(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...args);
     this.mirror('warn', tag, msg, args);
   }
   error(tag: string, msg: string, ...args: unknown[]): void {
-    console.error(`[mallard:${tag}]`, msg, ...args);
+    console.error(`[mallard:${oneLine(tag)}]`, oneLine(msg), ...args);
     this.mirror('error', tag, msg, args);
   }
 }
