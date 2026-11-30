@@ -11,8 +11,8 @@ Mallard reads whichever local usage logs are present: Copilot's OTel logs and Cl
 Open from the activity bar icon or **Mallard: Open Dashboard**. The dashboard shows:
 
 - **KPI cards**: today, month-to-date, projected month-end, and top model
-- **Spend gauge**: credits used against your included allowance, with severity colouring at 80% and 100% of budget
-- **30-day bar chart**: daily spend with a projected-pace line and previous-period comparison bars
+- **Spend gauge** (sidebar): the month's spend against `mallard.monthlyBudget`, amber from 80% and red from 100%; with no budget set it shows the month's spend alone
+- **30-day bar chart**: daily spend with a daily-budget line and a projected-pace line
 - **Model breakdown**: top models by credits
 - **Activity heatmap**: a year of days as square cells, GitHub-style, with month ticks; it opens on the newest week
 - **Cost-type chart**: input vs output token spend (plus cache and thinking categories for Claude Code sessions). Categories with no attributed spend are hidden — a reserved `tool` category exists in the schema but no local log source produces it yet.

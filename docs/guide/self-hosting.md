@@ -137,7 +137,6 @@ server does not validate tokens against an identity provider.
 ```json
 "mallard.server.url": "https://mallard.your-org.com",
 "mallard.export.transport": "mqtt",
-"mallard.mqtt.auth": "password",
 "mallard.mqtt.username": "alice"
 ```
 

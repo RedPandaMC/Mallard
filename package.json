@@ -61,7 +61,7 @@
     "commands": [
       {
         "command": "mallard.openDashboard",
-        "title": "Open Mallard Dashboard",
+        "title": "Open Dashboard",
         "category": "Mallard",
         "icon": "$(graph)"
       },

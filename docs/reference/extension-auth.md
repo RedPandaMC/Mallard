@@ -104,8 +104,8 @@ connection. The certificate must be issued by the server operator using the
 mTLS authenticates the **HTTP webhook only**. The embedded MQTT broker sits
 behind the TLS-terminating proxy and never sees a client certificate, so an
 MQTT connection is always authenticated by the shared broker password (see
-[MQTT password](#mqtt-password)) — `mallard.mqtt.auth = "certificate"` on its
-own is rejected by the server.
+[MQTT password](#mqtt-password)). There is no setting to switch MQTT to
+certificate authentication.
 
 The `source` tag comes from the certificate's CN: if the CN has an entry in
 the optional `CERT_LABELS` store (`label:cn` pairs, e.g.
